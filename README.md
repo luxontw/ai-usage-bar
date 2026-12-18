@@ -111,7 +111,8 @@ App 圖示是 [Lucide](https://lucide.dev) 的 `gauge` 圖示（ISC License）�
 - 編譯紀錄：`build.log`
 - `build.sh` 每次安裝後會執行 `AIUsageBar --diagnose --preview preview.png`：
   檢查 codex／claude 指令、Logo、天氣和兩邊的用量，並畫出 `preview.png`（範例數字）
-  和 `preview-live.png`（目前的數字）。紀錄裡不會出現任何 token。
+  和 `preview-live.png`（目前的數字）：和選單列上一樣的三格，用藍底模擬選單列，間距也和實際的一樣。
+  紀錄裡不會出現任何 token。
   下載的版本也可以自己跑：`/Applications/AIUsageBar.app/Contents/MacOS/AIUsageBar --diagnose`
 
 這些檔案都列在 `.gitignore`，不會進 git。

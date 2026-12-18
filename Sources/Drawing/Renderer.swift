@@ -8,34 +8,44 @@ import CoreText
 /// and were measured from the reference screenshot.
 enum Renderer {
     static let itemHeight: CGFloat = 22
+    /// Visible space between an item's icon and its text, the same in all three items.
+    static let iconTextGap: CGFloat = 0.40
+    /// Empty space on each side of an item's visible content. macOS adds its own spacing between items.
+    static let edgePadding: CGFloat = 1
+    /// What macOS leaves between two status item images (measured on macOS 27); used by the preview.
+    static let itemSpacing: CGFloat = 16
 
     static func usageImage(logo: NSImage?, fallbackSymbol: String, label: String, value: String,
                            dimmed: Bool, base: CGFloat) -> NSImage {
         let height = itemHeight
         let logoSide = base * 1.07
-        let gap = base * 0.40
         let labelFont = NSFont.systemFont(ofSize: base * 0.67, weight: .regular)
         let valueFont = NSFont.systemFont(ofSize: base * 0.85, weight: .bold)
         let labelLine = makeLine(label, font: labelFont)
         let valueLine = makeLine(value, font: valueFont)
-        let textX = logoSide + gap
-        let width = ceil(textX + max(lineWidth(labelLine), lineWidth(valueLine)) + 1)
         let baselineGap = base * 0.835
         let blockHeight = baselineGap + labelFont.capHeight
         let valueBaseline = halfPoint((height - blockHeight) / 2) - 0.5
         let labelBaseline = valueBaseline + halfPoint(baselineGap)
-        let logoImage = logo ?? symbolImage(fallbackSymbol, pointSize: logoSide * 0.9)
-        let logoRect = NSRect(x: 0, y: (height - logoSide) / 2, width: logoSide, height: logoSide)
+        let logoImage = logo ?? symbolImage(fallbackSymbol, pointSize: logoSide * 0.9).map { LogoLoader.trimmed($0) }
+        // The logo fits in a logoSide square; a narrow logo takes only its own width.
+        let logoSize = logoImage.map { aspectFit($0.size, in: NSRect(x: 0, y: 0, width: logoSide, height: logoSide)).size }
+            ?? NSSize(width: logoSide, height: logoSide)
+        // Lay out by the ink of the text, not its advance, so every item has the same visible gaps.
+        let labelInk = inkBounds(labelLine)
+        let valueInk = inkBounds(valueLine)
+        let textInk = labelInk.union(valueInk)
+        let layout = horizontalLayout(iconWidth: logoSize.width, textInkWidth: textInk.width, base: base)
+        let textX = layout.textX - textInk.minX
+        let width = layout.width
+        let logoRect = NSRect(x: layout.iconX, y: (height - logoSize.height) / 2, width: logoSize.width, height: logoSize.height)
 
         let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
             context.saveGState()
             if dimmed { context.setAlpha(0.42) }
             context.beginTransparencyLayer(auxiliaryInfo: nil)
-            if let logoImage = logoImage {
-                logoImage.draw(in: Renderer.aspectFit(logoImage.size, in: logoRect), from: .zero,
-                               operation: .sourceOver, fraction: 1)
-            }
+            logoImage?.draw(in: logoRect, from: .zero, operation: .sourceOver, fraction: 1)
             Renderer.drawLine(labelLine, x: textX, baseline: labelBaseline, context: context)
             Renderer.drawLine(valueLine, x: textX, baseline: valueBaseline, context: context)
             context.endTransparencyLayer()
@@ -52,10 +62,13 @@ enum Renderer {
         let line = makeLine(text, font: font)
         let icon = weatherGlyph(symbol, base: base)
         let iconSize = icon?.size ?? NSSize(width: base, height: base)
-        let gap = base * 0.31
-        let width = ceil(iconSize.width + gap + lineWidth(line) + 1)
+        let textInk = inkBounds(line)
+        let layout = horizontalLayout(iconWidth: iconSize.width, textInkWidth: textInk.width, base: base)
+        let textX = layout.textX - textInk.minX
+        let width = layout.width
         let baseline = halfPoint((height - font.capHeight) / 2) + 0.5
-        let iconRect = NSRect(x: 0, y: (height - iconSize.height) / 2 - 0.5, width: iconSize.width, height: iconSize.height)
+        let iconRect = NSRect(x: layout.iconX, y: (height - iconSize.height) / 2 - 0.5,
+                              width: iconSize.width, height: iconSize.height)
 
         let image = NSImage(size: NSSize(width: width, height: height), flipped: false) { _ in
             guard let context = NSGraphicsContext.current?.cgContext else { return false }
@@ -63,7 +76,7 @@ enum Renderer {
             if dimmed { context.setAlpha(0.42) }
             context.beginTransparencyLayer(auxiliaryInfo: nil)
             icon?.draw(in: iconRect)
-            Renderer.drawLine(line, x: iconSize.width + gap, baseline: baseline, context: context)
+            Renderer.drawLine(line, x: textX, baseline: baseline, context: context)
             context.endTransparencyLayer()
             context.restoreGState()
             return true
@@ -105,8 +118,22 @@ enum Renderer {
         return CTLineCreateWithAttributedString(attributed as CFAttributedString)
     }
 
-    static func lineWidth(_ line: CTLine) -> CGFloat {
-        CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+    /// The part of a line that ink covers, relative to its origin.
+    static func inkBounds(_ line: CTLine) -> CGRect {
+        let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+        return bounds.isNull || bounds.isEmpty ? .zero : bounds
+    }
+
+    /// Where the icon and the text ink start, and the image width: edgePadding, icon, iconTextGap, text, edgePadding.
+    /// The image is a whole number of points wide; the rounding is split between both sides, so the
+    /// visible space between items stays the same whatever the numbers are.
+    static func horizontalLayout(iconWidth: CGFloat, textInkWidth: CGFloat, base: CGFloat)
+        -> (iconX: CGFloat, textX: CGFloat, width: CGFloat) {
+        let content = iconWidth + base * iconTextGap + textInkWidth
+        let width = ceil(content + edgePadding * 2)
+        // On the pixel grid of a Retina screen, so the icon stays sharp.
+        let iconX = halfPoint((width - content) / 2)
+        return (iconX, iconX + iconWidth + base * iconTextGap, width)
     }
 
     static func drawLine(_ line: CTLine, x: CGFloat, baseline: CGFloat, context: CGContext) {
@@ -130,7 +157,7 @@ enum Renderer {
                       width: width, height: height)
     }
 
-    // MARK: Preview PNG (used by --diagnose to compare with the screenshot)
+    // MARK: Preview PNG (used by --diagnose: the three items as they look in the menu bar)
 
     static func tinted(_ image: NSImage, color: NSColor) -> NSImage {
         let fill = color.cgColor
@@ -153,11 +180,11 @@ enum Renderer {
         let barHeight = base * 2.43
         let leading = base * 0.81
         let trailing = base * 0.6
-        let gaps = [base * 1.485 - 1, base * 0.96 - 1]
+        // The same spacing as in the real menu bar.
         var totalWidth = leading + trailing
         for (index, item) in items.enumerated() {
             totalWidth += item.size.width
-            if index < items.count - 1 { totalWidth += gaps[min(index, gaps.count - 1)] }
+            if index < items.count - 1 { totalWidth += itemSpacing }
         }
         let pixelWidth = Int((totalWidth * pixelsPerPoint).rounded())
         let pixelHeight = Int((barHeight * pixelsPerPoint).rounded())
@@ -175,7 +202,7 @@ enum Renderer {
             let white = tinted(item, color: .white)
             white.draw(in: NSRect(x: x, y: (barHeight - item.size.height) / 2, width: item.size.width, height: item.size.height))
             x += item.size.width
-            if index < items.count - 1 { x += gaps[min(index, gaps.count - 1)] }
+            if index < items.count - 1 { x += itemSpacing }
         }
         NSGraphicsContext.restoreGraphicsState()
         if let data = rep.representation(using: .png, properties: [:]) {
