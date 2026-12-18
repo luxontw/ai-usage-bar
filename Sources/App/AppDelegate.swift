@@ -24,10 +24,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var isQuitting = false
     private var helperRestarts: [String: [Date]] = [:]
 
-    private static let helpers: [(identifier: String, file: String)] = [
-        (identifier: BundleIDs.claude, file: "AIUsageBar Claude.app"),
-        (identifier: BundleIDs.codex, file: "AIUsageBar Codex.app"),
+    private typealias Helper = (role: AppRole, identifier: String, file: String)
+    private static let helpers: [Helper] = [
+        (role: .claude, identifier: BundleIDs.claude, file: "AIUsageBar Claude.app"),
+        (role: .codex, identifier: BundleIDs.codex, file: "AIUsageBar Codex.app"),
     ]
+
+    /// What a "停用" or "啟用" menu item does.
+    private struct ItemSwitch {
+        var item: AppRole
+        var on: Bool
+    }
 
     private let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -59,6 +66,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if role == .main {
             distributed.addObserver(self, selector: #selector(loginItemToggleRequested(_:)),
                                     name: Signals.toggleLoginItem, object: nil)
+            distributed.addObserver(self, selector: #selector(itemSwitchRequested(_:)),
+                                    name: Signals.switchItem, object: nil)
         }
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(systemDidWake(_:)),
@@ -71,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             LoginItem.restoreIfWanted()
             // A new menu bar item appears to the left of the existing ones, so the helpers start
             // first (Claude, then Codex) and the weather item comes last, on the left.
-            startHelpers(Self.helpers) { [weak self] in
+            startHelpers(Self.helpers.filter { ItemSwitches.isOn($0.role) }) { [weak self] in
                 self?.startWeatherItem()
             }
         case .codex, .claude:
@@ -86,7 +95,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startWeatherItem() {
-        statusItem = makeStatusItem(autosaveName: "AIUsageBar.weather")
+        if ItemSwitches.isOn(.main) {
+            showWeatherItem()
+        }
         render()
         refreshWeather()
         timers.append(Timer.scheduledTimer(timeInterval: 900, target: self, selector: #selector(periodicRefresh),
@@ -109,7 +120,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                            userInfo: nil, repeats: true))
     }
 
-    private func startHelpers(_ helpers: [(identifier: String, file: String)], then done: @escaping () -> Void) {
+    private func startHelpers(_ helpers: [Helper], then done: @escaping () -> Void) {
         guard let first = helpers.first else {
             done()
             return
@@ -159,7 +170,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
               let identifier = application.bundleIdentifier else { return }
         switch role {
         case .main:
-            guard !isQuitting, let helper = Self.helpers.first(where: { $0.identifier == identifier }) else { return }
+            guard !isQuitting, let helper = Self.helpers.first(where: { $0.identifier == identifier }),
+                  ItemSwitches.isOn(helper.role) else { return }
             // Restart a helper that stopped on its own, at most 3 times in 10 minutes.
             let now = Date()
             var recent = (helperRestarts[identifier] ?? []).filter { now.timeIntervalSince($0) < 600 }
@@ -188,9 +200,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Turning the weather item off removes it and turning it on makes it again, like a helper that
+    /// quits and starts again, so macOS puts it back where it was. Hiding it with isVisible instead
+    /// lost its place: an item that was hidden from the start went to the right end when shown.
+    private func showWeatherItem() {
+        guard statusItem == nil else { return }
+        statusItem = makeStatusItem(autosaveName: "AIUsageBar.weather")
+    }
+
+    private func removeWeatherItem() {
+        guard let item = statusItem else { return }
+        NSStatusBar.system.removeStatusItem(item)
+        statusItem = nil
+    }
+
     private func makeStatusItem(autosaveName: String) -> NSStatusItem {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         item.autosaveName = autosaveName
+        // Earlier versions hid the weather item with isVisible, which macOS remembers per autosaveName.
+        if !item.isVisible {
+            item.isVisible = true
+        }
         if let button = item.button {
             button.imagePosition = .imageOnly
             button.imageScaling = .scaleNone
@@ -291,7 +321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshWeather() {
-        guard role == .main, !weatherState.isFetching else { return }
+        guard role == .main, ItemSwitches.isOn(.main), !weatherState.isFetching else { return }
         weatherState.isFetching = true
         publishState()
         weatherProvider.fetch { [weak self] result in
@@ -340,23 +370,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func currentWeatherState() -> WeatherState {
         var state = weatherState
         state.openAtLogin = LoginItem.isEnabled
+        state.turnedOffItems = ItemSwitches.turnedOff
         return state
     }
 
     // MARK: Menus
 
-    /// The same menu for all three items: weather, Codex, Claude, then the sources, the time
-    /// of the latest update and the actions, once for all three.
+    /// The same menu for all three items: weather, Codex, Claude (clicking a section's title turns
+    /// that item off or on), then the sources, the time of the latest update and the actions.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
-        let weather = role == .main ? currentWeatherState() : SharedState.read(WeatherState.self, from: .main)
+        let main = role == .main ? currentWeatherState() : SharedState.read(WeatherState.self, from: .main)
+        let turnedOff = main?.turnedOffItems ?? []
+        let weather = turnedOff.contains(.main) ? nil : main
         let usages = [(AppRole.codex, "Codex"), (AppRole.claude, "Claude")].map { usageRole, title in
-            (title: title, state: usageRole == role ? usageState : SharedState.read(UsageState.self, from: usageRole))
+            (role: usageRole, title: title,
+             state: turnedOff.contains(usageRole) ? nil
+                 : usageRole == role ? usageState : SharedState.read(UsageState.self, from: usageRole))
         }
-        buildWeatherSection(menu, weather)
+        // A section that is off shows only its title.
+        addSectionTitle(menu, "天氣", for: .main, main: main)
+        if !turnedOff.contains(.main) {
+            buildWeatherSection(menu, weather)
+        }
         for usage in usages {
             menu.addItem(NSMenuItem.separator())
-            buildUsageSection(menu, title: usage.title, usage.state)
+            addSectionTitle(menu, "\(usage.title) 用量", for: usage.role, main: main)
+            if !turnedOff.contains(usage.role) {
+                buildUsageSection(menu, usage.state)
+            }
         }
         menu.addItem(NSMenuItem.separator())
 
@@ -382,8 +424,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         addAction(menu, title: "更新時間：\(updated)", action: #selector(refreshEverything), key: "r",
                   hoverText: "立即更新")
         let login = addAction(menu, title: "登入時開啟", action: #selector(toggleLoginItem), key: "")
-        login.state = weather?.openAtLogin == true ? .on : .off
-        login.isEnabled = weather != nil
+        login.state = main?.openAtLogin == true ? .on : .off
+        login.isEnabled = main != nil
         menu.addItem(NSMenuItem.separator())
         addAction(menu, title: "結束", action: #selector(quitApp), key: "q")
     }
@@ -394,8 +436,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
-        if let text = (item as? HoverTipMenuItem)?.hoverText {
-            hoverTip.show(text)
+        if let item = item as? HoverTipMenuItem, let text = item.hoverText {
+            hoverTip.show(text, below: item)
         } else {
             hoverTip.hide()
         }
@@ -415,8 +457,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func buildUsageSection(_ menu: NSMenu, title: String, _ state: UsageState?) {
-        addInfo(menu, "\(title) 用量", bold: true)
+    private func buildUsageSection(_ menu: NSMenu, _ state: UsageState?) {
         guard let state = state else {
             addInfo(menu, "沒有在執行")
             return
@@ -439,7 +480,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func buildWeatherSection(_ menu: NSMenu, _ state: WeatherState?) {
-        addInfo(menu, "天氣", bold: true)
         guard let state = state else {
             addInfo(menu, "沒有在執行")
             return
@@ -455,6 +495,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// A section's bold title. Clicking it turns that item off, or on again when it is off; the hint
+    /// says which ("停用" or "啟用"). Only the main app can change it, so the title is plain text while
+    /// its state is unknown.
+    private func addSectionTitle(_ menu: NSMenu, _ title: String, for item: AppRole, main: WeatherState?) {
+        guard let main = main else {
+            addInfo(menu, title, bold: true)
+            return
+        }
+        let isOn = !main.turnedOffItems.contains(item)
+        let menuItem = addAction(menu, title: title, action: #selector(switchItemChosen(_:)), key: "",
+                                 hoverText: isOn ? "停用" : "啟用", bold: true)
+        menuItem.representedObject = ItemSwitch(item: item, on: !isOn)
+    }
+
     /// The percentage used; when it resets appears as soon as the item is highlighted (see HoverTip).
     private func addWindow(_ menu: NSMenu, label: String, _ window: UsageWindow) {
         var resetText: String?
@@ -466,9 +520,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @discardableResult
     private func addAction(_ menu: NSMenu, title: String, action: Selector, key: String,
-                           hoverText: String? = nil) -> NSMenuItem {
+                           hoverText: String? = nil, bold: Bool = false) -> NSMenuItem {
         let item = HoverTipMenuItem(title: title, action: action, keyEquivalent: key)
         item.hoverText = hoverText
+        if bold {
+            makeBold(item)
+        }
         item.target = self
         item.isEnabled = true
         menu.addItem(item)
@@ -479,12 +536,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let item = HoverTipMenuItem(title: text, action: nil, keyEquivalent: "")
         item.hoverText = hoverText
         if bold {
-            item.attributedTitle = NSAttributedString(string: text, attributes: [
-                .font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize),
-            ])
+            makeBold(item)
         }
         item.isEnabled = true
         menu.addItem(item)
+    }
+
+    private func makeBold(_ item: NSMenuItem) {
+        item.attributedTitle = NSAttributedString(string: item.title, attributes: [
+            .font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize),
+        ])
     }
 
     // MARK: Actions
@@ -507,6 +568,58 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             DistributedNotificationCenter.default().postNotificationName(Signals.toggleLoginItem, object: nil,
                                                                          userInfo: nil, deliverImmediately: true)
         }
+    }
+
+    @objc private func switchItemChosen(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? ItemSwitch else { return }
+        if role == .main {
+            switchItem(choice.item, on: choice.on)
+        } else {
+            DistributedNotificationCenter.default().postNotificationName(
+                Signals.switchItem, object: nil, userInfo: ["item": choice.item.rawValue, "on": choice.on],
+                deliverImmediately: true)
+        }
+    }
+
+    @objc private func itemSwitchRequested(_ notification: Notification) {
+        guard role == .main, let name = notification.userInfo?["item"] as? String,
+              let item = AppRole(rawValue: name), let on = notification.userInfo?["on"] as? Bool else { return }
+        switchItem(item, on: on)
+    }
+
+    /// Main app only. Turning a helper off quits it (and it is not restarted); turning it on starts it.
+    /// Turning off the last item that is on quits the whole app instead and keeps that item on, so it
+    /// is there again the next time the app opens.
+    private func switchItem(_ item: AppRole, on: Bool) {
+        guard role == .main, ItemSwitches.isOn(item) != on else { return }
+        if !on && !ItemSwitches.canTurnOff(item, turnedOff: ItemSwitches.turnedOff) {
+            logLine("\(item.rawValue) item is the last one on; quitting instead of turning it off")
+            quitApp()
+            return
+        }
+        ItemSwitches.set(item, on: on)
+        logLine("\(item.rawValue) item turned \(on ? "on" : "off")")
+        switch item {
+        case .main:
+            if on {
+                showWeatherItem()
+                render()
+                refreshWeather()
+            } else {
+                removeWeatherItem()
+            }
+        case .codex, .claude:
+            guard let helper = Self.helpers.first(where: { $0.role == item }) else { break }
+            if on {
+                helperRestarts[helper.identifier] = nil
+                startHelper(identifier: helper.identifier, file: helper.file) {}
+            } else {
+                for application in NSRunningApplication.runningApplications(withBundleIdentifier: helper.identifier) {
+                    application.terminate()
+                }
+            }
+        }
+        publishState()
     }
 
     @objc private func loginItemToggleRequested(_ notification: Notification) {

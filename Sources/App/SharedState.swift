@@ -9,6 +9,8 @@ struct WeatherState: Codable {
     var isFetching = false
     /// "登入時開啟" belongs to the main app; the helpers show it from here.
     var openAtLogin = false
+    /// The items turned off with "停用" (see ItemSwitches), also kept by the main app.
+    var turnedOffItems: Set<AppRole> = []
 }
 
 /// Each process writes its own state to ~/Library/Application Support/AIUsageBar/state/<role>.json

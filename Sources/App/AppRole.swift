@@ -7,7 +7,7 @@ import Foundation
 ///   AIUsageBar.app                              → weather item, starts and watches the other two
 ///   AIUsageBar.app/Contents/Helpers/AIUsageBar Codex.app  → Codex item
 ///   AIUsageBar.app/Contents/Helpers/AIUsageBar Claude.app → Claude item
-enum AppRole: String {
+enum AppRole: String, Codable, CaseIterable {
     case main
     case codex
     case claude
@@ -42,4 +42,6 @@ enum Signals {
     static let menuOpened = Notification.Name("local.aiusagebar.menuOpened")
     /// "登入時開啟" was chosen in a helper's menu; only the main app can change it.
     static let toggleLoginItem = Notification.Name("local.aiusagebar.toggleLoginItem")
+    /// "停用" or "啟用" was chosen in a helper's menu (userInfo: item, on); only the main app can change it.
+    static let switchItem = Notification.Name("local.aiusagebar.switchItem")
 }

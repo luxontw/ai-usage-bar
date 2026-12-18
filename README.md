@@ -59,6 +59,10 @@ bash build.sh
   資料來源和最近一次的更新時間（按一下或按 ⌘R 就立即更新），以及「登入時開啟」和「結束」。
 - 數字變淡代表超過 30 分鐘沒有成功更新（天氣是 90 分鐘）。
 - 「結束」會三格一起結束。
+- 游標停在「天氣」「Codex 用量」「Claude 用量」標題上會浮出「停用」，按一下那一格就從選單列消失，
+  那一段只留下標題；再按一次標題（浮出「啟用」）就恢復。
+  停用的 Codex、Claude 小幫手會直接結束、不再讀取用量；停用的天氣只是隱藏、不再更新。
+  只剩一格時按「停用」會直接結束 App，那一格不會被停用，下次打開 App 時還在。
 
 ## 為什麼是三個程序
 
@@ -72,7 +76,7 @@ macOS 27 和 Thaw 之類的選單列管理工具都是以 app 為單位群組、
 | `Contents/Helpers/AIUsageBar Claude.app` | `local.aiusagebar.claude` | Claude |
 
 三個 app 用同一個執行檔，依 Bundle ID 決定自己的角色（`AppRole`），彼此用
-DistributedNotificationCenter 通知「立即更新」（按一下更新時間）「全部結束」和「登入時開啟」（只有主程式能切換）。
+DistributedNotificationCenter 通知「立即更新」（按一下更新時間）「全部結束」，以及「登入時開啟」和「停用／啟用」（只有主程式能切換）。
 每個程序把自己目前的資料寫到 `~/Library/Application Support/AIUsageBar/state/`，
 所以點哪一格都能顯示全部三格的內容；已經結束的程序留下的檔案會被忽略。小幫手意外結束時，
 主程式會重新啟動它（10 分鐘內最多 3 次）；主程式不在時，小幫手會自己結束。
@@ -158,6 +162,7 @@ Sources/
     AppRole.swift               三個程序的角色、Bundle ID、程序間的通知
     SharedState.swift           三個程序互相分享目前的資料，讓每一格的選單內容都一樣
     LoginItem.swift             登入時開啟
+    ItemSwitches.swift          每一格的「停用／啟用」設定
     Diagnostics.swift           診斷模式
   Usage/
     Usage.swift                 用量資料（每週、5 小時視窗）和顯示用的百分比
