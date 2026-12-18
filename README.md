@@ -11,7 +11,7 @@
 Codex CLI 和 Claude Code。
 
 1. 到 [Releases](https://github.com/luxontw/ai-usage-bar/releases/latest) 下載 **AIUsageBar.dmg**，
-   打開後把 AIUsageBar 拖到「應用程式」。
+   打開後把 AI Usage Bar 拖到「應用程式」。
 2. 這個 app 沒有 Apple 開發者簽章和公證，macOS 會擋下從網路下載的版本。在「終端機」執行一次：
 
    ```sh
@@ -19,7 +19,7 @@ Codex CLI 和 Claude Code。
    open /Applications/AIUsageBar.app
    ```
 
-   不想用終端機的話：先打開一次 AIUsageBar，看到警告後按「完成」，再到「系統設定 → 隱私權與安全性」
+   不想用終端機的話：先打開一次 AI Usage Bar，看到警告後按「完成」，再到「系統設定 → 隱私權與安全性」
    最下面按「強制打開」。如果之後選單列只出現天氣、沒有 Codex 或 Claude，還是執行一次上面的指令。
 
 也可以在「終端機」用一行指令下載最新版並安裝（用 curl 下載的檔案不會被 macOS 擋，也會先結束並換掉舊版）：
@@ -74,6 +74,10 @@ macOS 27 和 Thaw 之類的選單列管理工具都是以 app 為單位群組、
 | `AIUsageBar.app` | `local.aiusagebar.app` | 天氣；負責啟動和看顧另外兩個 |
 | `Contents/Helpers/AIUsageBar Codex.app` | `local.aiusagebar.codex` | Codex |
 | `Contents/Helpers/AIUsageBar Claude.app` | `local.aiusagebar.claude` | Claude |
+
+Finder、系統設定和選單列管理工具裡顯示的名稱是「AI Usage Bar」（小幫手是「AI Usage Bar Codex」
+「AI Usage Bar Claude」），用 `InfoPlist.strings` 設定；檔名維持 `AIUsageBar.app`。
+因為登入項目跟 app 的路徑綁在一起，這個 app 又沒有開發者簽章，換了路徑之後 macOS 會拒絕重新登記。
 
 三個 app 用同一個執行檔，依 Bundle ID 決定自己的角色（`AppRole`），彼此用
 DistributedNotificationCenter 通知「立即更新」（按一下更新時間）「全部結束」，以及「登入時開啟」和「停用／啟用」（只有主程式能切換）。

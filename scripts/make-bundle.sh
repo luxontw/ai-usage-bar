@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds AIUsageBar.app: one executable in three app bundles (the main app and two helpers),
+# Builds AIUsageBar.app ("AI Usage Bar"): one executable in three app bundles (the main app and two helpers),
 # signed ad-hoc. build.sh uses it to install on this Mac, scripts/package.sh for GitHub Releases.
 #
 # usage: scripts/make-bundle.sh OUTPUT.app [--source-dir DIR] [--arch ARCH]...
@@ -12,6 +12,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# The name people see. The bundles keep the file names AIUsageBar.app, "AIUsageBar Codex.app" and
+# "AIUsageBar Claude.app": a login item belongs to the app's path, and this app has no developer
+# signature, so after a move to another path macOS refuses to register it again.
+DISPLAY_NAME="AI Usage Bar"
 VERSION="$(tr -d '[:space:]' < "$ROOT/VERSION")"
 BUILD_NUMBER="${BUILD_NUMBER:-$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null || echo 1)}"
 MIN_MACOS="13.0"
@@ -100,6 +104,8 @@ $SOURCE_KEY
 	<string>$VERSION</string>
 	<key>CFBundleVersion</key>
 	<string>$BUILD_NUMBER</string>
+	<key>LSHasLocalizedDisplayName</key>
+	<true/>
 	<key>LSMinimumSystemVersion</key>
 	<string>$MIN_MACOS</string>
 	<key>LSUIElement</key>
@@ -113,12 +119,23 @@ PLIST
   plutil -lint -s "$1"
 }
 
+# Finder, Spotlight, System Settings and menu bar managers show the localized name when the
+# file name matches CFBundleDisplayName in Info.plist.
+write_display_name() { # $1 = app path, $2 = name
+  for LANGUAGE in en zh_TW; do
+    mkdir -p "$1/Contents/Resources/$LANGUAGE.lproj"
+    printf '"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' "$2" "$2" \
+      > "$1/Contents/Resources/$LANGUAGE.lproj/InfoPlist.strings"
+  done
+}
+
 LOCATION_KEYS='	<key>NSLocationUsageDescription</key>
 	<string>用你所在的位置在選單列顯示天氣。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>用你所在的位置在選單列顯示天氣。</string>'
 
-write_plist "$OUT/Contents/Info.plist" "local.aiusagebar.app" "AIUsageBar" "AI 用量列" "$LOCATION_KEYS"
+write_plist "$OUT/Contents/Info.plist" "local.aiusagebar.app" "AIUsageBar" "AIUsageBar" "$LOCATION_KEYS"
+write_display_name "$OUT" "$DISPLAY_NAME"
 
 for ROLE in Codex Claude; do
   LOWER="$(echo "$ROLE" | tr '[:upper:]' '[:lower:]')"
@@ -126,7 +143,8 @@ for ROLE in Codex Claude; do
   mkdir -p "$HELPER/Contents/MacOS" "$HELPER/Contents/Resources"
   cp "$WORK/AIUsageBar" "$HELPER/Contents/MacOS/AIUsageBar"
   cp "$ICON" "$HELPER/Contents/Resources/AppIcon.icns"
-  write_plist "$HELPER/Contents/Info.plist" "local.aiusagebar.$LOWER" "AIUsageBar $ROLE" "AI 用量列 $ROLE" ""
+  write_plist "$HELPER/Contents/Info.plist" "local.aiusagebar.$LOWER" "AIUsageBar $ROLE" "AIUsageBar $ROLE" ""
+  write_display_name "$HELPER" "$DISPLAY_NAME $ROLE"
 done
 
 xattr -cr "$OUT" 2>/dev/null || true

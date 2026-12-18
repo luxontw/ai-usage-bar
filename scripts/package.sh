@@ -37,7 +37,7 @@ echo "== dmg"
 ln -s /Applications "$STAGE/Applications"
 # hdiutil sometimes fails with "Resource busy" on CI machines; try a few times.
 for ATTEMPT in 1 2 3 4 5; do
-  if hdiutil create -volname "AI 用量列 $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov \
+  if hdiutil create -volname "AI Usage Bar $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov \
        "$DIST/AIUsageBar.dmg"; then
     break
   fi
@@ -48,6 +48,6 @@ done
 hdiutil verify "$DIST/AIUsageBar.dmg"
 
 (cd "$DIST" && shasum -a 256 AIUsageBar.dmg AIUsageBar.zip > SHA256SUMS.txt)
-echo "✅ AIUsageBar $VERSION in $DIST:"
+echo "✅ AI Usage Bar $VERSION in $DIST:"
 ls -l "$DIST"
 cat "$DIST/SHA256SUMS.txt"

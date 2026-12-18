@@ -14,7 +14,7 @@ LOG="$SRC/build.log"
 
 exec > >(tee "$LOG") 2>&1
 
-echo "== AIUsageBar ${VERSION} build $(date '+%Y-%m-%d %H:%M:%S')"
+echo "== AI Usage Bar ${VERSION} build $(date '+%Y-%m-%d %H:%M:%S')"
 echo "macOS $(sw_vers -productVersion) ($(uname -m))"
 echo "source: $SRC"
 
@@ -35,10 +35,16 @@ APP="$DEST/AIUsageBar.app"
 echo "install to: $APP"
 
 if pkill -x AIUsageBar 2>/dev/null; then
-  echo "stopped the running AIUsageBar processes"
+  echo "stopped the running AI Usage Bar processes"
   sleep 1
 fi
 
+# Remove copies installed as "AI Usage Bar.app" for a short while, so the same app is not there twice.
+for OLD in "$DEST/AI Usage Bar.app" "$HOME/Applications/AI Usage Bar.app"; do
+  if [ -d "$OLD" ]; then
+    rm -rf "$OLD" && echo "removed $OLD"
+  fi
+done
 # Move the copy from the first install (~/Applications) to the Trash.
 OLD="$HOME/Applications/AIUsageBar.app"
 if [ "$APP" != "$OLD" ] && [ -d "$OLD" ]; then

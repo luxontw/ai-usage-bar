@@ -2,7 +2,7 @@
 
 | 檔案 | |
 | --- | --- |
-| **AIUsageBar.dmg** | 打開後把 AIUsageBar 拖到「應用程式」 |
+| **AIUsageBar.dmg** | 打開後把 AI Usage Bar 拖到「應用程式」 |
 | AIUsageBar.zip | 同一個 app，zip 版 |
 | SHA256SUMS.txt | 兩個檔案的 SHA-256 |
 
@@ -19,7 +19,7 @@ xattr -dr com.apple.quarantine /Applications/AIUsageBar.app
 open /Applications/AIUsageBar.app
 ```
 
-不想用終端機的話：先打開一次 AIUsageBar，看到警告後按「完成」，再到「系統設定 → 隱私權與安全性」
+不想用終端機的話：先打開一次 AI Usage Bar，看到警告後按「完成」，再到「系統設定 → 隱私權與安全性」
 最下面按「強制打開」。如果之後選單列只出現天氣、沒有 Codex 或 Claude，還是執行一次上面的指令。
 
 第一次執行時，macOS 會詢問定位權限（天氣用），以及鑰匙圈裡的「Claude Code-credentials」
@@ -27,4 +27,4 @@ open /Applications/AIUsageBar.app
 
 ## 從舊版更新
 
-先在選單按「結束」，用新的 AIUsageBar 取代「應用程式」裡的舊版，再執行上面的指令。
+先在選單按「結束」，用新的 AI Usage Bar 取代「應用程式」裡的舊版，再執行上面的指令。

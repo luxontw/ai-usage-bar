@@ -7,7 +7,7 @@ enum Diagnostics {
     static func run(previewPath: String?) {
         _ = NSApplication.shared
         let base = menuBarFontSize()
-        logLine("== AIUsageBar diagnose ==")
+        logLine("== AI Usage Bar diagnose ==")
         logLine("macOS \(ProcessInfo.processInfo.operatingSystemVersionString)")
         logLine("app at \(Bundle.main.bundlePath)")
         logLine("menu bar font \(base) pt, status bar thickness \(NSStatusBar.system.thickness)")

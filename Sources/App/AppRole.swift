@@ -7,6 +7,7 @@ import Foundation
 ///   AIUsageBar.app                              → weather item, starts and watches the other two
 ///   AIUsageBar.app/Contents/Helpers/AIUsageBar Codex.app  → Codex item
 ///   AIUsageBar.app/Contents/Helpers/AIUsageBar Claude.app → Claude item
+/// (shown as "AI Usage Bar", "AI Usage Bar Codex" and "AI Usage Bar Claude").
 enum AppRole: String, Codable, CaseIterable {
     case main
     case codex
