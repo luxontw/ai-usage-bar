@@ -7,7 +7,7 @@ struct WeatherState: Codable {
     var snapshot: WeatherSnapshot?
     var error: String?
     var isFetching = false
-    /// "登入時自動開啟" belongs to the main app; the helpers show it from here.
+    /// "登入時開啟" belongs to the main app; the helpers show it from here.
     var openAtLogin = false
 }
 

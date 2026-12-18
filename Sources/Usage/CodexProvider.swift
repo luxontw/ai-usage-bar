@@ -151,7 +151,7 @@ final class CodexProvider {
         }
         let classified = CodexProvider.classify(windows)
         return UsageSnapshot(weekly: classified.weekly, session: classified.session, fetchedAt: now,
-                             source: "Codex（codex app-server）")
+                             source: "Codex CLI")
     }
 
     static func window(from dictionary: [String: Any]?, reference: Date) -> UsageWindow? {
@@ -237,7 +237,7 @@ final class CodexProvider {
             guard !windows.isEmpty else { continue }
             let classified = classify(windows)
             return UsageSnapshot(weekly: classified.weekly, session: classified.session, fetchedAt: reference,
-                                 source: "Codex（本機紀錄）")
+                                 source: "Codex CLI 本機紀錄")
         }
         return nil
     }

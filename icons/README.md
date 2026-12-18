@@ -5,7 +5,7 @@
 - `codex.png`（或 `.pdf`、`.svg`）
 - `claude.png`（或 `.pdf`、`.svg`）
 
-透明背景的單色圖效果最好，顏色會自動變成選單列的白色或黑色。放好之後在選單按「立即更新」。
+透明背景的單色圖效果最好，顏色會自動變成選單列的白色或黑色。放好之後在選單按一下「更新時間」。
 
 也可以放在 `~/Library/Application Support/AIUsageBar/icons/`。
 

@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let claudeProvider = ClaudeProvider()
     private let weatherProvider = WeatherProvider()
 
+    private let hoverTip = HoverTip()
     private var usageState = UsageState()
     private var weatherState = WeatherState()
 
@@ -37,7 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let resetFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "zh_Hant_TW")
-        formatter.dateFormat = "M/d（EEE）HH:mm"
+        formatter.dateFormat = "M/d（EEEEE）HH:mm"
         return formatter
     }()
 
@@ -342,28 +343,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: Menus
 
-    /// The same menu for all three items: weather, Codex, Claude, then the actions once.
+    /// The same menu for all three items: weather, Codex, Claude, then the sources, the time
+    /// of the latest update and the actions, once for all three.
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let weather = role == .main ? currentWeatherState() : SharedState.read(WeatherState.self, from: .main)
+        let usages = [(AppRole.codex, "Codex"), (AppRole.claude, "Claude")].map { usageRole, title in
+            (title: title, state: usageRole == role ? usageState : SharedState.read(UsageState.self, from: usageRole))
+        }
         buildWeatherSection(menu, weather)
-        for (usageRole, title) in [(AppRole.codex, "Codex"), (AppRole.claude, "Claude")] {
+        for usage in usages {
             menu.addItem(NSMenuItem.separator())
-            let usage = usageRole == role ? usageState : SharedState.read(UsageState.self, from: usageRole)
-            buildUsageSection(menu, title: title, usage)
+            buildUsageSection(menu, title: usage.title, usage.state)
         }
         menu.addItem(NSMenuItem.separator())
-        addAction(menu, title: "立即更新", action: #selector(refreshEverything), key: "r")
-        let login = addAction(menu, title: "登入時自動開啟", action: #selector(toggleLoginItem), key: "")
+
+        var sources: [String] = []
+        var updates: [Date] = []
+        if let snapshot = weather?.snapshot {
+            sources.append("Open Meteo")
+            updates.append(snapshot.fetchedAt)
+        }
+        for usage in usages {
+            if let snapshot = usage.state?.snapshot {
+                sources.append(snapshot.source)
+            }
+            if let lastSuccess = usage.state?.lastSuccess {
+                updates.append(lastSuccess)
+            }
+        }
+        if !sources.isEmpty {
+            addInfo(menu, "來源：" + sources.joined(separator: " • "))
+        }
+        // Clicking the update time (or ⌘R) updates everything now.
+        let updated = updates.max().map { timeFormatter.string(from: $0) } ?? "—"
+        addAction(menu, title: "更新時間：\(updated)", action: #selector(refreshEverything), key: "r",
+                  hoverText: "立即更新")
+        let login = addAction(menu, title: "登入時開啟", action: #selector(toggleLoginItem), key: "")
         login.state = weather?.openAtLogin == true ? .on : .off
         login.isEnabled = weather != nil
         menu.addItem(NSMenuItem.separator())
-        addAction(menu, title: "結束 AI 用量列", action: #selector(quitApp), key: "q")
+        addAction(menu, title: "結束", action: #selector(quitApp), key: "q")
     }
 
     func menuWillOpen(_ menu: NSMenu) {
         DistributedNotificationCenter.default().postNotificationName(Signals.menuOpened, object: nil, userInfo: nil,
                                                                      deliverImmediately: true)
+    }
+
+    func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
+        if let text = (item as? HoverTipMenuItem)?.hoverText {
+            hoverTip.show(text)
+        } else {
+            hoverTip.hide()
+        }
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        hoverTip.hide()
     }
 
     /// Some item's menu opened (this one's too): update the usage if it is more than 2 minutes old.
@@ -382,16 +419,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let snapshot = state.snapshot {
             if let weekly = snapshot.weekly {
-                addInfo(menu, "每週：\(displayPercent(weekly))%" + resetDescription(weekly))
+                addWindow(menu, label: "每週", weekly)
             } else {
                 addInfo(menu, "每週：沒有資料")
             }
             if let session = snapshot.session {
-                addInfo(menu, "5 小時：\(displayPercent(session))%" + resetDescription(session))
-            }
-            addInfo(menu, "來源：\(snapshot.source)")
-            if let lastSuccess = state.lastSuccess {
-                addInfo(menu, "更新時間：\(timeFormatter.string(from: lastSuccess))")
+                addWindow(menu, label: "5 小時", session)
             }
         } else if state.isFetching {
             addInfo(menu, "讀取中…")
@@ -409,9 +442,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         if let weather = state.snapshot {
             let temperature = "\(Int(weather.temperature.rounded()))°C"
-            addInfo(menu, "\(weather.place ?? "目前位置")・\(Weather.description(code: weather.code)) \(temperature)")
-            addInfo(menu, "位置：\(weather.locationSource)・資料：Open-Meteo")
-            addInfo(menu, "更新時間：\(timeFormatter.string(from: weather.fetchedAt))")
+            addInfo(menu, "\(weather.place ?? "目前位置") • \(Weather.description(code: weather.code)) \(temperature)")
         } else {
             addInfo(menu, state.isFetching ? "讀取中…" : "沒有資料")
         }
@@ -420,22 +451,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func resetDescription(_ window: UsageWindow) -> String {
-        guard let resetsAt = window.resetsAt, resetsAt > Date() else { return "" }
-        return "　\(resetFormatter.string(from: resetsAt)) 重設（還有 \(relativeDescription(resetsAt))）"
+    /// The percentage used; when it resets appears as soon as the item is highlighted (see HoverTip).
+    private func addWindow(_ menu: NSMenu, label: String, _ window: UsageWindow) {
+        var resetText: String?
+        if let resetsAt = window.resetsAt, resetsAt > Date() {
+            resetText = "\(resetFormatter.string(from: resetsAt)) 重設（還有 \(relativeDescription(resetsAt))）"
+        }
+        addInfo(menu, "\(label)：\(displayPercent(window))%", hoverText: resetText)
     }
 
     @discardableResult
-    private func addAction(_ menu: NSMenu, title: String, action: Selector, key: String) -> NSMenuItem {
-        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+    private func addAction(_ menu: NSMenu, title: String, action: Selector, key: String,
+                           hoverText: String? = nil) -> NSMenuItem {
+        let item = HoverTipMenuItem(title: title, action: action, keyEquivalent: key)
+        item.hoverText = hoverText
         item.target = self
         item.isEnabled = true
         menu.addItem(item)
         return item
     }
 
-    private func addInfo(_ menu: NSMenu, _ text: String, bold: Bool = false) {
-        let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+    private func addInfo(_ menu: NSMenu, _ text: String, bold: Bool = false, hoverText: String? = nil) {
+        let item = HoverTipMenuItem(title: text, action: nil, keyEquivalent: "")
+        item.hoverText = hoverText
         if bold {
             item.attributedTitle = NSAttributedString(string: text, attributes: [
                 .font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize),

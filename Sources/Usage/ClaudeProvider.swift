@@ -115,7 +115,7 @@ final class ClaudeProvider {
         return UsageSnapshot(weekly: window("seven_day", minutes: 7 * 24 * 60),
                              session: window("five_hour", minutes: 5 * 60),
                              fetchedAt: Date(),
-                             source: "Claude（Claude Code 登入）")
+                             source: "Claude Code")
     }
 
     /// Never refreshes the token itself (Claude Code rotates refresh tokens and owns them).

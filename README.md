@@ -30,7 +30,7 @@ curl -fL https://github.com/luxontw/ai-usage-bar/releases/latest/download/AIUsag
   && ditto -x -k /tmp/AIUsageBar.zip /Applications && open /Applications/AIUsageBar.app
 ```
 
-更新：用 DMG 的話，先在選單按「結束 AI 用量列」，換成新版後再執行一次第 2 步的指令；
+更新：用 DMG 的話，先在選單按「結束」，換成新版後再執行一次第 2 步的指令；
 用一行指令安裝的話，再執行一次那行指令就好。
 
 下載的版本把執行紀錄寫在 `~/Library/Logs/AIUsageBar.log`，自訂 Logo 放在
@@ -55,10 +55,10 @@ bash build.sh
 
 - 第一次執行時，macOS 可能會詢問定位權限（天氣用），以及鑰匙圈裡的
   「Claude Code-credentials」（Claude 用量用，請按「永遠允許」）。
-- 點任一格都會打開同一個選單：天氣、Codex、Claude 的詳細數字和重設時間，
-  以及「立即更新」「登入時自動開啟」和「結束 AI 用量列」。
+- 點任一格都會打開同一個選單：天氣（所在城市）、Codex、Claude 的用量（游標停在用量上會顯示重設時間），
+  資料來源和最近一次的更新時間（按一下或按 ⌘R 就立即更新），以及「登入時開啟」和「結束」。
 - 數字變淡代表超過 30 分鐘沒有成功更新（天氣是 90 分鐘）。
-- 「結束 AI 用量列」會三格一起結束。
+- 「結束」會三格一起結束。
 
 ## 為什麼是三個程序
 
@@ -72,7 +72,7 @@ macOS 27 和 Thaw 之類的選單列管理工具都是以 app 為單位群組、
 | `Contents/Helpers/AIUsageBar Claude.app` | `local.aiusagebar.claude` | Claude |
 
 三個 app 用同一個執行檔，依 Bundle ID 決定自己的角色（`AppRole`），彼此用
-DistributedNotificationCenter 通知「立即更新」「全部結束」和「登入時自動開啟」（只有主程式能切換）。
+DistributedNotificationCenter 通知「立即更新」（按一下更新時間）「全部結束」和「登入時開啟」（只有主程式能切換）。
 每個程序把自己目前的資料寫到 `~/Library/Application Support/AIUsageBar/state/`，
 所以點哪一格都能顯示全部三格的內容；已經結束的程序留下的檔案會被忽略。小幫手意外結束時，
 主程式會重新啟動它（10 分鐘內最多 3 次）；主程式不在時，小幫手會自己結束。
@@ -104,7 +104,7 @@ App 圖示是 [Lucide](https://lucide.dev) 的 `gauge` 圖示（ISC License）�
 2. `icons.json` 指定的圖檔，或其他 App 裡的具名圖片
 3. Mac 上已安裝的 App 內附的選單列圖示（Claude.app、ChatGPT.app、Codex.app）
 
-都找不到時用圓圈字母代替。換好圖之後在選單按「立即更新」。詳見 [icons/README.md](icons/README.md)。
+都找不到時用圓圈字母代替。換好圖之後在選單按一下「更新時間」。詳見 [icons/README.md](icons/README.md)。
 
 ## 紀錄與診斷
 
@@ -157,7 +157,7 @@ Sources/
     AppDelegate.swift           選單列項目、選單、定時更新；主程式另外管理兩個小幫手
     AppRole.swift               三個程序的角色、Bundle ID、程序間的通知
     SharedState.swift           三個程序互相分享目前的資料，讓每一格的選單內容都一樣
-    LoginItem.swift             登入時自動開啟
+    LoginItem.swift             登入時開啟
     Diagnostics.swift           診斷模式
   Usage/
     Usage.swift                 用量資料（每週、5 小時視窗）和顯示用的百分比
@@ -174,6 +174,7 @@ Sources/
     AppError.swift              顯示在選單裡的錯誤訊息
     Paths.swift                 來源資料夾、~/Library/Application Support/AIUsageBar
     Log.swift                   紀錄檔
+    HoverTip.swift              游標停在選單項目上時立即出現的提示（系統的要等 1.5 秒）
     LockedData.swift            執行緒安全的位元組緩衝
     Shell.swift                 執行指令；取得登入 shell 的 PATH
     HTTP.swift                  背景執行緒用的同步 GET
@@ -182,7 +183,7 @@ Sources/
 
 ## 移除
 
-1. 如果開了「登入時自動開啟」，先在天氣那格的選單把它關掉，再按「結束 AI 用量列」。
+1. 如果開了「登入時開啟」，先在選單把它關掉，再按「結束」。
 2. 刪除 `/Applications/AIUsageBar.app`（或 `~/Applications/AIUsageBar.app`）、
    `~/Library/Application Support/AIUsageBar` 和 `~/Library/Logs/AIUsageBar.log`。
 3. 不再需要原始碼的話，也可以刪除這個資料夾。
