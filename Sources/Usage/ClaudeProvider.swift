@@ -97,7 +97,7 @@ final class ClaudeProvider {
             throw AppError("Claude 登入已失效（401）；打開一次 Claude Code 就會恢復")
         }
         if response.status == 429 {
-            throw AppError("Claude 用量查詢太頻繁（429），稍後會再試")
+            throw AppError("Claude 用量查詢太頻繁（429），稍後重試")
         }
         guard response.status == 200, let data = response.data else {
             throw AppError("Claude 用量查詢失敗：HTTP \(response.status) \(response.error ?? "")")

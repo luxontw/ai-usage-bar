@@ -16,6 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private let hoverTip = HoverTip()
     private var usageState = UsageState()
+    private var lastUsageAttempt: Date?
     private var weatherState = WeatherState()
 
     private var logo: NSImage?
@@ -259,6 +260,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refreshUsage() {
         guard role != .main, !usageState.isFetching else { return }
         usageState.isFetching = true
+        lastUsageAttempt = Date()
         publishState()
         let completion: (Result<UsageSnapshot, Error>) -> Void = { [weak self] result in
             DispatchQueue.main.async {
@@ -403,10 +405,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hoverTip.hide()
     }
 
-    /// Some item's menu opened (this one's too): update the usage if it is more than 2 minutes old.
+    /// Some item's menu opened (this one's too): update the usage if it was last tried more than
+    /// 2 minutes ago. Counting failed tries too keeps a rate-limited service (429) from being asked
+    /// again every time a menu opens.
     @objc private func menuOpenedSomewhere(_ notification: Notification) {
         guard role != .main else { return }
-        if Date().timeIntervalSince(usageState.lastSuccess ?? .distantPast) > 120 {
+        if Date().timeIntervalSince(lastUsageAttempt ?? .distantPast) > 120 {
             refreshUsage()
         }
     }
