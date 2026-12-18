@@ -83,16 +83,44 @@ final class WeatherProvider: NSObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
         lastLocation = location
-        if !geocoder.isGeocoding {
-            geocoder.reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "zh_Hant_TW")) { [weak self] placemarks, _ in
-                guard let placemark = placemarks?.first else { return }
-                let name = placemark.locality ?? placemark.subAdministrativeArea ?? placemark.administrativeArea
-                DispatchQueue.main.async {
-                    self?.placeName = name
+        // Look up the place name before the weather is fetched, so the first reading already has it.
+        lookUpPlaceName(location) { [weak self] in
+            self?.finish(location)
+        }
+    }
+
+    /// Calls done on the main thread once the place name is known, or after 5 seconds at most.
+    private func lookUpPlaceName(_ location: CLLocation, then done: @escaping () -> Void) {
+        guard !geocoder.isGeocoding else {
+            done()
+            return
+        }
+        var finished = false
+        let finishOnce = {
+            guard !finished else { return }
+            finished = true
+            done()
+        }
+        geocoder.reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "zh_Hant_TW")) { [weak self] placemarks, error in
+            DispatchQueue.main.async {
+                if let placemark = placemarks?.first {
+                    self?.placeName = WeatherProvider.cityName(placemark)
+                } else {
+                    logLine("place name lookup failed: \(error?.localizedDescription ?? "no result")")
                 }
+                finishOnce()
             }
         }
-        finish(location)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: finishOnce)
+    }
+
+    /// The city to show: in Taiwan the city or county (臺北市, 新竹市, 宜蘭縣), not the district
+    /// that Apple gives as the locality (信義區); elsewhere the locality (大阪市).
+    static func cityName(_ placemark: CLPlacemark) -> String? {
+        if placemark.isoCountryCode == "TW" {
+            return placemark.subAdministrativeArea ?? placemark.administrativeArea ?? placemark.locality
+        }
+        return placemark.locality ?? placemark.subAdministrativeArea ?? placemark.administrativeArea
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
