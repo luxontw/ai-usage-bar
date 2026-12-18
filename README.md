@@ -31,8 +31,7 @@ curl -fL https://github.com/luxontw/ai-usage-bar/releases/latest/download/AIUsag
 ```
 
 更新：用 DMG 的話，先在選單按「結束 AI 用量列」，換成新版後再執行一次第 2 步的指令；
-用一行指令安裝的話，再執行一次那行指令就好。每個版本的簽章都不一樣，所以更新後鑰匙圈會再問一次
-Claude Code-credentials。
+用一行指令安裝的話，再執行一次那行指令就好。
 
 下載的版本把執行紀錄寫在 `~/Library/Logs/AIUsageBar.log`，自訂 Logo 放在
 `~/Library/Application Support/AIUsageBar/icons/`。
@@ -56,8 +55,8 @@ bash build.sh
 
 - 第一次執行時，macOS 可能會詢問定位權限（天氣用），以及鑰匙圈裡的
   「Claude Code-credentials」（Claude 用量用，請按「永遠允許」）。
-- 點任一格會看到詳細數字、重設時間、「立即更新」和「結束 AI 用量列」；
-  「登入時自動開啟」在天氣那格的選單裡。
+- 點任一格都會打開同一個選單：天氣、Codex、Claude 的詳細數字和重設時間，
+  以及「立即更新」「登入時自動開啟」和「結束 AI 用量列」。
 - 數字變淡代表超過 30 分鐘沒有成功更新（天氣是 90 分鐘）。
 - 「結束 AI 用量列」會三格一起結束。
 
@@ -73,7 +72,9 @@ macOS 27 和 Thaw 之類的選單列管理工具都是以 app 為單位群組、
 | `Contents/Helpers/AIUsageBar Claude.app` | `local.aiusagebar.claude` | Claude |
 
 三個 app 用同一個執行檔，依 Bundle ID 決定自己的角色（`AppRole`），彼此用
-DistributedNotificationCenter 通知「立即更新」和「全部結束」。小幫手意外結束時，
+DistributedNotificationCenter 通知「立即更新」「全部結束」和「登入時自動開啟」（只有主程式能切換）。
+每個程序把自己目前的資料寫到 `~/Library/Application Support/AIUsageBar/state/`，
+所以點哪一格都能顯示全部三格的內容；已經結束的程序留下的檔案會被忽略。小幫手意外結束時，
 主程式會重新啟動它（10 分鐘內最多 3 次）；主程式不在時，小幫手會自己結束。
 
 ## 資料從哪裡來
@@ -155,6 +156,7 @@ Sources/
     AIUsageBarMain.swift        進入點；--diagnose 時改跑診斷
     AppDelegate.swift           選單列項目、選單、定時更新；主程式另外管理兩個小幫手
     AppRole.swift               三個程序的角色、Bundle ID、程序間的通知
+    SharedState.swift           三個程序互相分享目前的資料，讓每一格的選單內容都一樣
     LoginItem.swift             登入時自動開啟
     Diagnostics.swift           診斷模式
   Usage/

@@ -28,4 +28,3 @@ open /Applications/AIUsageBar.app
 ## 從舊版更新
 
 先在選單按「結束 AI 用量列」，用新的 AIUsageBar 取代「應用程式」裡的舊版，再執行上面的指令。
-每個版本的簽章都不一樣，所以更新後鑰匙圈會再問一次。

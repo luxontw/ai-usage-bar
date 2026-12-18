@@ -2,20 +2,21 @@
 
 import Foundation
 
-struct UsageWindow {
+struct UsageWindow: Codable {
     var usedPercent: Double
     var resetsAt: Date?
     var windowMinutes: Int?
 }
 
-struct UsageSnapshot {
+struct UsageSnapshot: Codable {
     var weekly: UsageWindow?
     var session: UsageWindow?
     var fetchedAt: Date
     var source: String
 }
 
-final class UsageState {
+/// What a Codex or Claude helper knows; shared with the other processes (see SharedState).
+struct UsageState: Codable {
     var snapshot: UsageSnapshot?
     var lastError: String?
     var lastSuccess: Date?

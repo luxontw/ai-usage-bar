@@ -2,7 +2,7 @@
 
 import Foundation
 
-struct WeatherSnapshot {
+struct WeatherSnapshot: Codable {
     var temperature: Double
     var code: Int
     var isDay: Bool

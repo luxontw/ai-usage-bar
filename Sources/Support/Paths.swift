@@ -25,6 +25,12 @@ enum Paths {
     static var logoFolders: [URL] {
         [sourceDir, supportDir].compactMap { $0 }
     }
+    /// What each process shares with the other two (see SharedState).
+    static let stateDir: URL = {
+        let url = supportDir.appendingPathComponent("state", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }()
     static let probeDir: URL = {
         let url = supportDir.appendingPathComponent("claude-probe", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

@@ -4,6 +4,7 @@ import AppKit
 
 /// One menu bar item per process (see AppRole): the main app shows the weather and keeps
 /// the Codex and Claude helpers running; each helper shows its own usage item.
+/// All three items open the same menu: each process shares its state (see SharedState).
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let role = AppRole.current
@@ -13,10 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let claudeProvider = ClaudeProvider()
     private let weatherProvider = WeatherProvider()
 
-    private let usageState = UsageState()
-    private var weatherSnapshot: WeatherSnapshot?
-    private var weatherError: String?
-    private var weatherFetching = false
+    private var usageState = UsageState()
+    private var weatherState = WeatherState()
 
     private var logo: NSImage?
     private var timers: [Timer] = []
@@ -54,6 +53,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let distributed = DistributedNotificationCenter.default()
         distributed.addObserver(self, selector: #selector(refreshRequested(_:)), name: Signals.refresh, object: nil)
         distributed.addObserver(self, selector: #selector(quitRequested(_:)), name: Signals.quitAll, object: nil)
+        distributed.addObserver(self, selector: #selector(menuOpenedSomewhere(_:)), name: Signals.menuOpened, object: nil)
+        if role == .main {
+            distributed.addObserver(self, selector: #selector(loginItemToggleRequested(_:)),
+                                    name: Signals.toggleLoginItem, object: nil)
+        }
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(systemDidWake(_:)),
                               name: NSWorkspace.didWakeNotification, object: nil)
@@ -199,6 +203,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: Drawing
 
     private func render() {
+        publishState()
         guard let item = statusItem else { return }
         let base = menuBarFontSize()
         switch role {
@@ -236,12 +241,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var text = "--°C"
         var dimmed = true
         var tooltip = "天氣：讀取中…"
-        if let weather = weatherSnapshot {
+        if let weather = weatherState.snapshot {
             symbol = Weather.symbolName(code: weather.code, isDay: weather.isDay)
             text = "\(Int(weather.temperature.rounded()))°C"
             dimmed = Date().timeIntervalSince(weather.fetchedAt) > 90 * 60
             tooltip = "\(weather.place ?? "目前位置")：\(Weather.description(code: weather.code)) \(text)"
-        } else if let error = weatherError {
+        } else if let error = weatherState.error {
             tooltip = "天氣：\(error)"
         }
         item.button?.image = Renderer.weatherImage(symbol: symbol, text: text, dimmed: dimmed, base: base)
@@ -253,6 +258,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func refreshUsage() {
         guard role != .main, !usageState.isFetching else { return }
         usageState.isFetching = true
+        publishState()
         let completion: (Result<UsageSnapshot, Error>) -> Void = { [weak self] result in
             DispatchQueue.main.async {
                 self?.finishUsageFetch(result)
@@ -282,18 +288,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func refreshWeather() {
-        guard role == .main, !weatherFetching else { return }
-        weatherFetching = true
+        guard role == .main, !weatherState.isFetching else { return }
+        weatherState.isFetching = true
+        publishState()
         weatherProvider.fetch { [weak self] result in
             guard let self = self else { return }
-            self.weatherFetching = false
+            self.weatherState.isFetching = false
             switch result {
             case .success(let snapshot):
-                self.weatherSnapshot = snapshot
-                self.weatherError = nil
+                self.weatherState.snapshot = snapshot
+                self.weatherState.error = nil
                 logLine("weather \(snapshot.temperature)°C, code \(snapshot.code) (\(snapshot.locationSource))")
             case .failure(let error):
-                self.weatherError = error.localizedDescription
+                self.weatherState.error = error.localizedDescription
                 logLine("weather error: \(error.localizedDescription)")
             }
             self.render()
@@ -315,38 +322,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    // MARK: Menus
+    // MARK: Shared state
 
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.removeAllItems()
+    /// Writes what this process knows, for the menus of the other two.
+    private func publishState() {
         switch role {
         case .main:
-            buildWeatherMenu(menu)
-        case .codex:
-            buildUsageMenu(menu, title: "Codex")
-        case .claude:
-            buildUsageMenu(menu, title: "Claude")
+            SharedState.publish(currentWeatherState(), as: .main)
+        case .codex, .claude:
+            SharedState.publish(usageState, as: role)
+        }
+    }
+
+    private func currentWeatherState() -> WeatherState {
+        var state = weatherState
+        state.openAtLogin = LoginItem.isEnabled
+        return state
+    }
+
+    // MARK: Menus
+
+    /// The same menu for all three items: weather, Codex, Claude, then the actions once.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let weather = role == .main ? currentWeatherState() : SharedState.read(WeatherState.self, from: .main)
+        buildWeatherSection(menu, weather)
+        for (usageRole, title) in [(AppRole.codex, "Codex"), (AppRole.claude, "Claude")] {
+            menu.addItem(NSMenuItem.separator())
+            let usage = usageRole == role ? usageState : SharedState.read(UsageState.self, from: usageRole)
+            buildUsageSection(menu, title: title, usage)
         }
         menu.addItem(NSMenuItem.separator())
         addAction(menu, title: "立即更新", action: #selector(refreshEverything), key: "r")
-        if role == .main {
-            let login = addAction(menu, title: "登入時自動開啟", action: #selector(toggleLoginItem), key: "")
-            login.state = LoginItem.isEnabled ? .on : .off
-        }
+        let login = addAction(menu, title: "登入時自動開啟", action: #selector(toggleLoginItem), key: "")
+        login.state = weather?.openAtLogin == true ? .on : .off
+        login.isEnabled = weather != nil
         menu.addItem(NSMenuItem.separator())
         addAction(menu, title: "結束 AI 用量列", action: #selector(quitApp), key: "q")
     }
 
     func menuWillOpen(_ menu: NSMenu) {
+        DistributedNotificationCenter.default().postNotificationName(Signals.menuOpened, object: nil, userInfo: nil,
+                                                                     deliverImmediately: true)
+    }
+
+    /// Some item's menu opened (this one's too): update the usage if it is more than 2 minutes old.
+    @objc private func menuOpenedSomewhere(_ notification: Notification) {
         guard role != .main else { return }
         if Date().timeIntervalSince(usageState.lastSuccess ?? .distantPast) > 120 {
             refreshUsage()
         }
     }
 
-    private func buildUsageMenu(_ menu: NSMenu, title: String) {
-        addInfo(menu, "\(title) 用量（已用）", bold: true)
-        if let snapshot = usageState.snapshot {
+    private func buildUsageSection(_ menu: NSMenu, title: String, _ state: UsageState?) {
+        addInfo(menu, "\(title) 用量", bold: true)
+        guard let state = state else {
+            addInfo(menu, "沒有在執行")
+            return
+        }
+        if let snapshot = state.snapshot {
             if let weekly = snapshot.weekly {
                 addInfo(menu, "每週：\(displayPercent(weekly))%" + resetDescription(weekly))
             } else {
@@ -356,28 +390,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 addInfo(menu, "5 小時：\(displayPercent(session))%" + resetDescription(session))
             }
             addInfo(menu, "來源：\(snapshot.source)")
-            if let lastSuccess = usageState.lastSuccess {
+            if let lastSuccess = state.lastSuccess {
                 addInfo(menu, "更新時間：\(timeFormatter.string(from: lastSuccess))")
             }
-        } else if usageState.isFetching {
+        } else if state.isFetching {
             addInfo(menu, "讀取中…")
         }
-        if let error = usageState.lastError {
+        if let error = state.lastError {
             addInfo(menu, "⚠️ \(error)")
         }
     }
 
-    private func buildWeatherMenu(_ menu: NSMenu) {
+    private func buildWeatherSection(_ menu: NSMenu, _ state: WeatherState?) {
         addInfo(menu, "天氣", bold: true)
-        if let weather = weatherSnapshot {
+        guard let state = state else {
+            addInfo(menu, "沒有在執行")
+            return
+        }
+        if let weather = state.snapshot {
             let temperature = "\(Int(weather.temperature.rounded()))°C"
             addInfo(menu, "\(weather.place ?? "目前位置")・\(Weather.description(code: weather.code)) \(temperature)")
             addInfo(menu, "位置：\(weather.locationSource)・資料：Open-Meteo")
             addInfo(menu, "更新時間：\(timeFormatter.string(from: weather.fetchedAt))")
         } else {
-            addInfo(menu, weatherFetching ? "讀取中…" : "沒有資料")
+            addInfo(menu, state.isFetching ? "讀取中…" : "沒有資料")
         }
-        if let error = weatherError {
+        if let error = state.error {
             addInfo(menu, "⚠️ \(error)")
         }
     }
@@ -420,7 +458,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleLoginItem() {
+        if role == .main {
+            LoginItem.toggle()
+            publishState()
+        } else {
+            DistributedNotificationCenter.default().postNotificationName(Signals.toggleLoginItem, object: nil,
+                                                                         userInfo: nil, deliverImmediately: true)
+        }
+    }
+
+    @objc private func loginItemToggleRequested(_ notification: Notification) {
+        guard role == .main else { return }
         LoginItem.toggle()
+        publishState()
     }
 
     @objc private func quitApp() {

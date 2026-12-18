@@ -18,6 +18,14 @@ enum AppRole: String {
         if identifier == BundleIDs.claude { return .claude }
         return .main
     }
+
+    var bundleIdentifier: String {
+        switch self {
+        case .main: return BundleIDs.main
+        case .codex: return BundleIDs.codex
+        case .claude: return BundleIDs.claude
+        }
+    }
 }
 
 enum BundleIDs {
@@ -30,4 +38,8 @@ enum BundleIDs {
 enum Signals {
     static let refresh = Notification.Name("local.aiusagebar.refresh")
     static let quitAll = Notification.Name("local.aiusagebar.quitAll")
+    /// A menu opened: the helpers update their usage if it is more than 2 minutes old.
+    static let menuOpened = Notification.Name("local.aiusagebar.menuOpened")
+    /// "登入時自動開啟" was chosen in a helper's menu; only the main app can change it.
+    static let toggleLoginItem = Notification.Name("local.aiusagebar.toggleLoginItem")
 }
