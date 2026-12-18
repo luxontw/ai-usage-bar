@@ -9,6 +9,9 @@ preview-live.png
 *.app/
 *.app.building/
 
+# Written by scripts/package.sh
+/dist/
+
 # Your own logos and logo settings (they stay on this Mac)
 /icons/*
 !/icons/README.md

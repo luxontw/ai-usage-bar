@@ -1,9 +1,41 @@
-# AI 用量列（AIUsageBar）
+# AI 用量列（ai-usage-bar）
 
 在 Mac 選單列顯示三格：天氣、Codex 每週已用額度、Claude 每週已用額度
 （Logo＋小字 Weekly＋粗體百分比）。
 
-## 安裝與更新
+## 下載安裝
+
+需要 macOS 13 以上，Apple 晶片和 Intel 的 Mac 都能用。Codex 和 Claude 的用量要先裝好並登入
+Codex CLI 和 Claude Code。
+
+1. 到 [Releases](https://github.com/luxontw/ai-usage-bar/releases/latest) 下載 **AIUsageBar.dmg**，
+   打開後把 AIUsageBar 拖到「應用程式」。
+2. 這個 app 沒有 Apple 開發者簽章和公證，macOS 會擋下從網路下載的版本。在「終端機」執行一次：
+
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/AIUsageBar.app
+   open /Applications/AIUsageBar.app
+   ```
+
+   不想用終端機的話：先打開一次 AIUsageBar，看到警告後按「完成」，再到「系統設定 → 隱私權與安全性」
+   最下面按「強制打開」。如果之後選單列只出現天氣、沒有 Codex 或 Claude，還是執行一次上面的指令。
+
+也可以在「終端機」用一行指令下載最新版並安裝（用 curl 下載的檔案不會被 macOS 擋，也會先結束並換掉舊版）：
+
+```sh
+curl -fL https://github.com/luxontw/ai-usage-bar/releases/latest/download/AIUsageBar.zip -o /tmp/AIUsageBar.zip \
+  && { pkill -x AIUsageBar; sleep 1; rm -rf /Applications/AIUsageBar.app; } \
+  && ditto -x -k /tmp/AIUsageBar.zip /Applications && open /Applications/AIUsageBar.app
+```
+
+更新：用 DMG 的話，先在選單按「結束 AI 用量列」，換成新版後再執行一次第 2 步的指令；
+用一行指令安裝的話，再執行一次那行指令就好。每個版本的簽章都不一樣，所以更新後鑰匙圈會再問一次
+Claude Code-credentials。
+
+下載的版本把執行紀錄寫在 `~/Library/Logs/AIUsageBar.log`，自訂 Logo 放在
+`~/Library/Application Support/AIUsageBar/icons/`。
+
+## 從原始碼編譯
 
 需要 macOS 13 以上，以及 Xcode 或命令列工具（沒有的話先執行 `xcode-select --install`）。
 在這個資料夾執行：
@@ -15,14 +47,13 @@ bash build.sh
 它會編譯、裝到 `/Applications/AIUsageBar.app`（沒有寫入權限時改裝到 `~/Applications`）、
 跑一次診斷，然後啟動。改了程式之後再跑一次就會更新。
 
-這個資料夾放在哪裡都可以。App 會記住自己是從哪個資料夾編譯的，執行紀錄 `app.log`
+這個資料夾放在哪裡都可以。自己編譯的 App 會記住它是從哪個資料夾編譯的，執行紀錄 `app.log`
 和自訂 Logo（`icons/`）都在這個資料夾裡；搬動資料夾之後重新執行 `build.sh` 即可。
-
-第一次執行時，macOS 可能會詢問定位權限（天氣用），以及鑰匙圈裡的
-「Claude Code-credentials」（Claude 用量用，請按「永遠允許」）。
 
 ## 使用
 
+- 第一次執行時，macOS 可能會詢問定位權限（天氣用），以及鑰匙圈裡的
+  「Claude Code-credentials」（Claude 用量用，請按「永遠允許」）。
 - 點任一格會看到詳細數字、重設時間、「立即更新」和「結束 AI 用量列」；
   「登入時自動開啟」在天氣那格的選單裡。
 - 數字變淡代表超過 30 分鐘沒有成功更新（天氣是 90 分鐘）。
@@ -67,18 +98,45 @@ DistributedNotificationCenter 通知「立即更新」和「全部結束」。�
 
 ## 紀錄與診斷
 
-- 執行紀錄：`app.log`（這個資料夾不在時改寫到 `~/Library/Logs/AIUsageBar.log`）
+- 執行紀錄：`app.log`（下載的版本，或這個資料夾不在時，改寫到 `~/Library/Logs/AIUsageBar.log`）
 - 編譯紀錄：`build.log`
 - `build.sh` 每次安裝後會執行 `AIUsageBar --diagnose --preview preview.png`：
   檢查 codex／claude 指令、Logo、天氣和兩邊的用量，並畫出 `preview.png`（範例數字）
   和 `preview-live.png`（目前的數字）。紀錄裡不會出現任何 token。
+  下載的版本也可以自己跑：`/Applications/AIUsageBar.app/Contents/MacOS/AIUsageBar --diagnose`
 
 這些檔案都列在 `.gitignore`，不會進 git。
+
+## 發布新版本
+
+GitHub Actions（`.github/workflows/build.yml`）在每次 push 和 pull request 都會編譯一次通用版
+（Apple 晶片＋Intel），編好的檔案在該次執行的 Artifacts 裡。要發布到 Releases：
+
+1. 把 `VERSION` 改成新版本號（例如 `1.2`），commit 並 push 到 main。
+2. 打上相同的 tag 並 push：
+
+   ```sh
+   git tag v1.2
+   git push origin v1.2
+   ```
+
+CI 會檢查 tag 和 `VERSION` 一致，然後建立 Release，附上 `AIUsageBar.dmg`、`AIUsageBar.zip`
+和 `SHA256SUMS.txt`。Release 說明的開頭來自 `.github/release-notes.md`，後面接自動產生的變更清單。
+Build number 是 git commit 的數量。
+
+想在本機做出一樣的檔案：`bash scripts/package.sh`（輸出在 `dist/`）。
 
 ## 程式結構
 
 ```text
 build.sh                        編譯、安裝、診斷、啟動
+VERSION                         版本號
+scripts/
+  make-bundle.sh                編譯並組出 AIUsageBar.app（三個 app、ad-hoc 簽章），build.sh 和 package.sh 共用
+  package.sh                    給 Releases 用：通用版的 .dmg、.zip 和 SHA-256
+.github/
+  workflows/build.yml           CI：編譯；push v* tag 時發布 Release
+  release-notes.md              Release 說明的開頭（安裝步驟）
 icons/                          自訂 Logo（見 icons/README.md）
 Sources/
   App/
@@ -111,6 +169,6 @@ Sources/
 ## 移除
 
 1. 如果開了「登入時自動開啟」，先在天氣那格的選單把它關掉，再按「結束 AI 用量列」。
-2. 刪除 `/Applications/AIUsageBar.app`（或 `~/Applications/AIUsageBar.app`）和
-   `~/Library/Application Support/AIUsageBar`。
+2. 刪除 `/Applications/AIUsageBar.app`（或 `~/Applications/AIUsageBar.app`）、
+   `~/Library/Application Support/AIUsageBar` 和 `~/Library/Logs/AIUsageBar.log`。
 3. 不再需要原始碼的話，也可以刪除這個資料夾。

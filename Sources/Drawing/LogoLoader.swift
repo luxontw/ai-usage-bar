@@ -15,8 +15,7 @@ enum LogoLoader {
     }
 
     private static var iconFolders: [URL] {
-        [Paths.sourceDir.appendingPathComponent("icons", isDirectory: true),
-         Paths.supportDir.appendingPathComponent("icons", isDirectory: true)]
+        Paths.logoFolders.map { $0.appendingPathComponent("icons", isDirectory: true) }
     }
 
     private static func userImage(_ provider: String) -> NSImage? {
@@ -35,7 +34,7 @@ enum LogoLoader {
     }
 
     private static func configuredImage(_ provider: String) -> NSImage? {
-        for folder in [Paths.sourceDir, Paths.supportDir] {
+        for folder in Paths.logoFolders {
             let url = folder.appendingPathComponent("icons.json")
             guard let data = try? Data(contentsOf: url),
                   let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],

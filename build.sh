@@ -1,15 +1,14 @@
 #!/bin/bash
-# AI 用量列（AIUsageBar）：編譯、安裝、檢查，然後啟動。
+# AI 用量列（ai-usage-bar）：編譯、安裝、檢查，然後啟動。
 # 用法：bash build.sh（在這個資料夾裡，或用完整路徑執行；資料夾放在哪裡都可以）
+# 版本號在 VERSION；給 GitHub Releases 用的通用版本由 scripts/package.sh 產生。
 #
 # 安裝成三個程序（主 app＋兩個內含的小幫手），讓 macOS 27 和 Thaw 之類的選單列管理工具
 # 把「天氣」「Codex」「Claude」當成三個不同的 app，各自顯示或隱藏。
 set -u
 
-VERSION="1.1"
-BUILD_NUMBER="2"
-
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+VERSION="$(tr -d '[:space:]' < "$SRC/VERSION")"
 SUPPORT="$HOME/Library/Application Support/AIUsageBar"
 LOG="$SRC/build.log"
 
@@ -46,90 +45,16 @@ if [ "$APP" != "$OLD" ] && [ -d "$OLD" ]; then
   mv "$OLD" "$HOME/.Trash/AIUsageBar-old-$(date +%Y%m%d%H%M%S).app" && echo "moved the old copy in ~/Applications to the Trash"
 fi
 
-rm -rf "$APP.building"
 BUILD="$APP.building"
-mkdir -p "$BUILD/Contents/MacOS" "$BUILD/Contents/Resources" "$BUILD/Contents/Helpers" "$SUPPORT/icons"
+rm -rf "$BUILD"
+mkdir -p "$SUPPORT/icons"
 
 # The app keeps its log (app.log) and looks for custom logos (icons/) in the folder it was built from.
-SRC_XML="$(printf '%s' "$SRC" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')"
-
-write_plist() { # $1 = path, $2 = bundle id, $3 = name, $4 = display name, $5 = extra keys
-  cat > "$1" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>AIUsageBarSourceDir</key>
-	<string>$SRC_XML</string>
-	<key>CFBundleDevelopmentRegion</key>
-	<string>zh_TW</string>
-	<key>CFBundleDisplayName</key>
-	<string>$4</string>
-	<key>CFBundleExecutable</key>
-	<string>AIUsageBar</string>
-	<key>CFBundleIdentifier</key>
-	<string>$2</string>
-	<key>CFBundleInfoDictionaryVersion</key>
-	<string>6.0</string>
-	<key>CFBundleName</key>
-	<string>$3</string>
-	<key>CFBundlePackageType</key>
-	<string>APPL</string>
-	<key>CFBundleShortVersionString</key>
-	<string>$VERSION</string>
-	<key>CFBundleVersion</key>
-	<string>$BUILD_NUMBER</string>
-	<key>LSMinimumSystemVersion</key>
-	<string>13.0</string>
-	<key>LSUIElement</key>
-	<true/>
-	<key>NSHighResolutionCapable</key>
-	<true/>
-$5
-</dict>
-</plist>
-PLIST
-}
-
-LOCATION_KEYS='	<key>NSLocationUsageDescription</key>
-	<string>用你所在的位置在選單列顯示天氣。</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>用你所在的位置在選單列顯示天氣。</string>'
-
-# Every .swift file under Sources/, in a fixed order.
-SOURCES=()
-while IFS= read -r FILE; do
-  SOURCES+=("$FILE")
-done < <(find "$SRC/Sources" -name '*.swift' -type f | LC_ALL=C sort)
-
-echo "== compiling ${#SOURCES[@]} files"
-if [ "${#SOURCES[@]}" -eq 0 ] || ! xcrun swiftc -O -swift-version 5 -parse-as-library \
-    -target "$(uname -m)-apple-macos13.0" \
-    -o "$BUILD/Contents/MacOS/AIUsageBar" \
-    "${SOURCES[@]}"; then
+if ! bash "$SRC/scripts/make-bundle.sh" "$BUILD" --source-dir "$SRC"; then
   echo "❌ BUILD FAILED（編譯失敗，錯誤訊息在上面）"
   rm -rf "$BUILD"
   exit 1
 fi
-echo "✅ compiled"
-
-write_plist "$BUILD/Contents/Info.plist" "local.aiusagebar.app" "AIUsageBar" "AI 用量列" "$LOCATION_KEYS"
-
-for ROLE in Codex Claude; do
-  LOWER="$(echo "$ROLE" | tr '[:upper:]' '[:lower:]')"
-  HELPER="$BUILD/Contents/Helpers/AIUsageBar $ROLE.app"
-  mkdir -p "$HELPER/Contents/MacOS" "$HELPER/Contents/Resources"
-  cp "$BUILD/Contents/MacOS/AIUsageBar" "$HELPER/Contents/MacOS/AIUsageBar"
-  write_plist "$HELPER/Contents/Info.plist" "local.aiusagebar.$LOWER" "AIUsageBar $ROLE" "AI 用量列 $ROLE" ""
-done
-
-xattr -cr "$BUILD" 2>/dev/null
-# Sign inside-out: the helpers first, then the main app.
-for ROLE in Codex Claude; do
-  LOWER="$(echo "$ROLE" | tr '[:upper:]' '[:lower:]')"
-  codesign --force --sign - --identifier "local.aiusagebar.$LOWER" "$BUILD/Contents/Helpers/AIUsageBar $ROLE.app" 2>&1
-done
-codesign --force --sign - --identifier local.aiusagebar.app "$BUILD" 2>&1 && echo "✅ signed (ad-hoc)"
 
 rm -rf "$APP"
 mv "$BUILD" "$APP"

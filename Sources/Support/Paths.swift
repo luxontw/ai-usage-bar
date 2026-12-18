@@ -5,18 +5,26 @@ import Foundation
 enum Paths {
     static let home: URL = FileManager.default.homeDirectoryForCurrentUser
     /// The folder the app was built from (build.sh writes it into Info.plist). The log (app.log)
-    /// and custom logos (icons/) live there.
-    static let sourceDir: URL = {
-        if let path = Bundle.main.object(forInfoDictionaryKey: "AIUsageBarSourceDir") as? String, !path.isEmpty {
-            return URL(fileURLWithPath: path, isDirectory: true)
+    /// and custom logos (icons/) live there. nil for the build downloaded from GitHub Releases,
+    /// and when that folder is gone.
+    static let sourceDir: URL? = {
+        guard let path = Bundle.main.object(forInfoDictionaryKey: "AIUsageBarSourceDir") as? String,
+              !path.isEmpty else { return nil }
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory), isDirectory.boolValue else {
+            return nil
         }
-        return home.appendingPathComponent("Applications/AIUsageBar-src", isDirectory: true)
+        return URL(fileURLWithPath: path, isDirectory: true)
     }()
     static let supportDir: URL = {
         let url = home.appendingPathComponent("Library/Application Support/AIUsageBar", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
     }()
+    /// Where custom logos (icons/) and icons.json are looked for, in order.
+    static var logoFolders: [URL] {
+        [sourceDir, supportDir].compactMap { $0 }
+    }
     static let probeDir: URL = {
         let url = supportDir.appendingPathComponent("claude-probe", isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

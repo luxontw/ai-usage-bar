@@ -1,0 +1,84 @@
+# Builds the universal app on every push and pull request.
+# Pushing a tag like v1.2 (it must match the VERSION file) also publishes a GitHub release
+# with AIUsageBar.dmg, AIUsageBar.zip and SHA256SUMS.txt.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    name: Build (Apple silicon + Intel)
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the build number is the number of commits
+
+      - name: Check that the tag matches VERSION
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          expected="v$(tr -d '[:space:]' < VERSION)"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but VERSION says $expected. Update VERSION, or tag $expected."
+            exit 1
+          fi
+
+      - name: Show the toolchain
+        run: |
+          sw_vers
+          xcrun swiftc --version
+
+      - name: Build and package
+        run: bash scripts/package.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: AIUsageBar
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: AIUsageBar
+          path: dist
+
+      - name: Create the release, or replace its files when this run is repeated
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          files=(dist/AIUsageBar.dmg dist/AIUsageBar.zip dist/SHA256SUMS.txt)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
+          else
+            sed "s/{{VERSION}}/$version/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+            gh release create "$GITHUB_REF_NAME" "${files[@]}" \
+              --verify-tag \
+              --title "AI 用量列 $version" \
+              --notes-file "$RUNNER_TEMP/notes.md" \
+              --generate-notes
+          fi

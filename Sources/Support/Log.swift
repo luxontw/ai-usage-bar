@@ -21,9 +21,8 @@ final class AppLog {
 
     private init() {
         let fileManager = FileManager.default
-        var isDirectory: ObjCBool = false
-        if fileManager.fileExists(atPath: Paths.sourceDir.path, isDirectory: &isDirectory), isDirectory.boolValue {
-            url = Paths.sourceDir.appendingPathComponent("app.log")
+        if let sourceDir = Paths.sourceDir {
+            url = sourceDir.appendingPathComponent("app.log")
         } else {
             let logs = Paths.home.appendingPathComponent("Library/Logs", isDirectory: true)
             try? fileManager.createDirectory(at: logs, withIntermediateDirectories: true)
