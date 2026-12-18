@@ -1,3 +1,5 @@
+<img src="Resources/AppIcon/AppIcon.png" width="128" alt="">
+
 # AI 用量列（ai-usage-bar）
 
 在 Mac 選單列顯示三格：天氣、Codex 每週已用額度、Claude 每週已用額度
@@ -85,9 +87,16 @@ DistributedNotificationCenter 通知「立即更新」和「全部結束」。�
   登入過期時，會讓 Claude Code 自己更新登入（最多每 15 分鐘一次）；本程式不會自己換發或改動登入資料。
 - **天氣**：定位服務，或 IP 推估的大概位置（ipapi.co、ipwho.is），天氣資料來自 Open-Meteo。
 
+## App 圖示
+
+App 圖示是 [Lucide](https://lucide.dev) 的 `gauge` 圖示（ISC License）放在黑色底上，
+授權條款在 [Resources/AppIcon/LICENSE-lucide](Resources/AppIcon/LICENSE-lucide)。
+改了 `Resources/AppIcon/gauge.svg` 之後執行 `xcrun swift scripts/make-icon.swift`，
+會重新產生 `AppIcon.icns` 和預覽用的 `AppIcon.png`。
+
 ## Logo
 
-本程式不自己畫任何公司的商標，會依序找：
+選單列上 Codex 和 Claude 的 Logo 另外處理：本程式不自己畫任何公司的商標，會依序找：
 
 1. 這個資料夾的 `icons/codex.png`、`icons/claude.png`（也可以用 .pdf 或 .svg），
    或 `~/Library/Application Support/AIUsageBar/icons/` 裡的同名檔案
@@ -134,6 +143,8 @@ VERSION                         版本號
 scripts/
   make-bundle.sh                編譯並組出 AIUsageBar.app（三個 app、ad-hoc 簽章），build.sh 和 package.sh 共用
   package.sh                    給 Releases 用：通用版的 .dmg、.zip 和 SHA-256
+  make-icon.swift               從 gauge.svg 產生 App 圖示
+Resources/AppIcon/              App 圖示：gauge.svg（Lucide）、授權條款、AppIcon.icns、AppIcon.png
 .github/
   workflows/build.yml           CI：編譯；push v* tag 時發布 Release
   release-notes.md              Release 說明的開頭（安裝步驟）

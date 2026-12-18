@@ -61,6 +61,9 @@ echo "✅ compiled ($(lipo -archs "$WORK/AIUsageBar"))"
 rm -rf "$OUT"
 mkdir -p "$OUT/Contents/MacOS" "$OUT/Contents/Resources" "$OUT/Contents/Helpers"
 cp "$WORK/AIUsageBar" "$OUT/Contents/MacOS/AIUsageBar"
+# The icon: scripts/make-icon.swift makes it from Resources/AppIcon/gauge.svg.
+ICON="$ROOT/Resources/AppIcon/AppIcon.icns"
+cp "$ICON" "$OUT/Contents/Resources/AppIcon.icns"
 
 xml_escape() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 
@@ -83,6 +86,8 @@ $SOURCE_KEY
 	<string>$4</string>
 	<key>CFBundleExecutable</key>
 	<string>AIUsageBar</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>$2</string>
 	<key>CFBundleInfoDictionaryVersion</key>
@@ -120,6 +125,7 @@ for ROLE in Codex Claude; do
   HELPER="$OUT/Contents/Helpers/AIUsageBar $ROLE.app"
   mkdir -p "$HELPER/Contents/MacOS" "$HELPER/Contents/Resources"
   cp "$WORK/AIUsageBar" "$HELPER/Contents/MacOS/AIUsageBar"
+  cp "$ICON" "$HELPER/Contents/Resources/AppIcon.icns"
   write_plist "$HELPER/Contents/Info.plist" "local.aiusagebar.$LOWER" "AIUsageBar $ROLE" "AI 用量列 $ROLE" ""
 done
 
