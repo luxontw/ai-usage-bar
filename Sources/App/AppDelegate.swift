@@ -1,0 +1,457 @@
+// The menu bar item of this process and its menu; in the main app also the helpers.
+
+import AppKit
+
+/// One menu bar item per process (see AppRole): the main app shows the weather and keeps
+/// the Codex and Claude helpers running; each helper shows its own usage item.
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let role = AppRole.current
+    private var statusItem: NSStatusItem?
+
+    private let codexProvider = CodexProvider()
+    private let claudeProvider = ClaudeProvider()
+    private let weatherProvider = WeatherProvider()
+
+    private let usageState = UsageState()
+    private var weatherSnapshot: WeatherSnapshot?
+    private var weatherError: String?
+    private var weatherFetching = false
+
+    private var logo: NSImage?
+    private var timers: [Timer] = []
+    private var isQuitting = false
+    private var helperRestarts: [String: [Date]] = [:]
+
+    private static let helpers: [(identifier: String, file: String)] = [
+        (identifier: BundleIDs.claude, file: "AIUsageBar Claude.app"),
+        (identifier: BundleIDs.codex, file: "AIUsageBar Codex.app"),
+    ]
+
+    private let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_Hant_TW")
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
+    private let resetFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_Hant_TW")
+        formatter.dateFormat = "M/d（EEE）HH:mm"
+        return formatter
+    }()
+
+    // MARK: Start and stop
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let identifier = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: identifier).count > 1 {
+            logLine("already running; quitting this copy")
+            NSApp.terminate(nil)
+            return
+        }
+        let distributed = DistributedNotificationCenter.default()
+        distributed.addObserver(self, selector: #selector(refreshRequested(_:)), name: Signals.refresh, object: nil)
+        distributed.addObserver(self, selector: #selector(quitRequested(_:)), name: Signals.quitAll, object: nil)
+        let workspace = NSWorkspace.shared.notificationCenter
+        workspace.addObserver(self, selector: #selector(systemDidWake(_:)),
+                              name: NSWorkspace.didWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(otherApplicationQuit(_:)),
+                              name: NSWorkspace.didTerminateApplicationNotification, object: nil)
+
+        switch role {
+        case .main:
+            LoginItem.restoreIfWanted()
+            // A new menu bar item appears to the left of the existing ones, so the helpers start
+            // first (Claude, then Codex) and the weather item comes last, on the left.
+            startHelpers(Self.helpers) { [weak self] in
+                self?.startWeatherItem()
+            }
+        case .codex, .claude:
+            startUsageItem()
+        }
+        logLine("started (menu bar font \(menuBarFontSize()) pt)")
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        isQuitting = true
+        if role == .main { terminateHelpers() }
+    }
+
+    private func startWeatherItem() {
+        statusItem = makeStatusItem(autosaveName: "AIUsageBar.weather")
+        render()
+        refreshWeather()
+        timers.append(Timer.scheduledTimer(timeInterval: 900, target: self, selector: #selector(periodicRefresh),
+                                           userInfo: nil, repeats: true))
+        timers.append(Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(minuteTick),
+                                           userInfo: nil, repeats: true))
+    }
+
+    private func startUsageItem() {
+        logo = LogoLoader.load(role == .codex ? "codex" : "claude")
+        statusItem = makeStatusItem(autosaveName: role == .codex ? "AIUsageBar.codex" : "AIUsageBar.claude")
+        render()
+        refreshUsage()
+        timers.append(Timer.scheduledTimer(timeInterval: 300, target: self, selector: #selector(periodicRefresh),
+                                           userInfo: nil, repeats: true))
+        timers.append(Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(minuteTick),
+                                           userInfo: nil, repeats: true))
+        // A helper never outlives the main app.
+        timers.append(Timer.scheduledTimer(timeInterval: 20, target: self, selector: #selector(checkMainApp),
+                                           userInfo: nil, repeats: true))
+    }
+
+    private func startHelpers(_ helpers: [(identifier: String, file: String)], then done: @escaping () -> Void) {
+        guard let first = helpers.first else {
+            done()
+            return
+        }
+        let rest = Array(helpers.dropFirst())
+        startHelper(identifier: first.identifier, file: first.file) { [weak self] in
+            self?.startHelpers(rest, then: done)
+        }
+    }
+
+    private func startHelper(identifier: String, file: String, then done: @escaping () -> Void) {
+        if !NSRunningApplication.runningApplications(withBundleIdentifier: identifier).isEmpty {
+            done()
+            return
+        }
+        let url = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/\(file)", isDirectory: true)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            logLine("helper missing: \(url.path)")
+            done()
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        configuration.addsToRecentItems = false
+        configuration.createsNewApplicationInstance = false
+        NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
+            if let error = error {
+                logLine("could not start \(file): \(error.localizedDescription)")
+            }
+            // Give the helper time to put its item in the menu bar before the next one starts.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                done()
+            }
+        }
+    }
+
+    private func terminateHelpers() {
+        for helper in Self.helpers {
+            for application in NSRunningApplication.runningApplications(withBundleIdentifier: helper.identifier) {
+                application.terminate()
+            }
+        }
+    }
+
+    @objc private func otherApplicationQuit(_ notification: Notification) {
+        guard let application = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              let identifier = application.bundleIdentifier else { return }
+        switch role {
+        case .main:
+            guard !isQuitting, let helper = Self.helpers.first(where: { $0.identifier == identifier }) else { return }
+            // Restart a helper that stopped on its own, at most 3 times in 10 minutes.
+            let now = Date()
+            var recent = (helperRestarts[identifier] ?? []).filter { now.timeIntervalSince($0) < 600 }
+            guard recent.count < 3 else {
+                logLine("\(helper.file) keeps stopping; not restarting it")
+                return
+            }
+            recent.append(now)
+            helperRestarts[identifier] = recent
+            logLine("\(helper.file) stopped; restarting it")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self = self, !self.isQuitting else { return }
+                self.startHelper(identifier: helper.identifier, file: helper.file) {}
+            }
+        case .codex, .claude:
+            if identifier == BundleIDs.main {
+                NSApp.terminate(nil)
+            }
+        }
+    }
+
+    @objc private func checkMainApp() {
+        if NSRunningApplication.runningApplications(withBundleIdentifier: BundleIDs.main).isEmpty {
+            logLine("main app is not running; quitting")
+            NSApp.terminate(nil)
+        }
+    }
+
+    private func makeStatusItem(autosaveName: String) -> NSStatusItem {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = autosaveName
+        if let button = item.button {
+            button.imagePosition = .imageOnly
+            button.imageScaling = .scaleNone
+        }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.delegate = self
+        item.menu = menu
+        return item
+    }
+
+    // MARK: Drawing
+
+    private func render() {
+        guard let item = statusItem else { return }
+        let base = menuBarFontSize()
+        switch role {
+        case .main:
+            renderWeather(item, base: base)
+        case .codex:
+            renderUsage(item, fallbackSymbol: "o.circle", name: "Codex", base: base)
+        case .claude:
+            renderUsage(item, fallbackSymbol: "c.circle", name: "Claude", base: base)
+        }
+    }
+
+    private func renderUsage(_ item: NSStatusItem, fallbackSymbol: String, name: String, base: CGFloat) {
+        var value = "—"
+        var dimmed = true
+        var tooltip = "\(name)：讀取中…"
+        if let weekly = usageState.snapshot?.weekly {
+            let percent = displayPercent(weekly)
+            value = "\(percent)%"
+            dimmed = usageState.isStale
+            tooltip = "\(name) 每週額度已用 \(percent)%"
+            if let resetsAt = weekly.resetsAt, resetsAt > Date() {
+                tooltip += "，\(resetFormatter.string(from: resetsAt)) 重設"
+            }
+        } else if let error = usageState.lastError {
+            tooltip = "\(name)：\(error)"
+        }
+        item.button?.image = Renderer.usageImage(logo: logo, fallbackSymbol: fallbackSymbol, label: "Weekly",
+                                                 value: value, dimmed: dimmed, base: base)
+        item.button?.toolTip = tooltip
+    }
+
+    private func renderWeather(_ item: NSStatusItem, base: CGFloat) {
+        var symbol = "cloud.fill"
+        var text = "--°C"
+        var dimmed = true
+        var tooltip = "天氣：讀取中…"
+        if let weather = weatherSnapshot {
+            symbol = Weather.symbolName(code: weather.code, isDay: weather.isDay)
+            text = "\(Int(weather.temperature.rounded()))°C"
+            dimmed = Date().timeIntervalSince(weather.fetchedAt) > 90 * 60
+            tooltip = "\(weather.place ?? "目前位置")：\(Weather.description(code: weather.code)) \(text)"
+        } else if let error = weatherError {
+            tooltip = "天氣：\(error)"
+        }
+        item.button?.image = Renderer.weatherImage(symbol: symbol, text: text, dimmed: dimmed, base: base)
+        item.button?.toolTip = tooltip
+    }
+
+    // MARK: Refreshing
+
+    private func refreshUsage() {
+        guard role != .main, !usageState.isFetching else { return }
+        usageState.isFetching = true
+        let completion: (Result<UsageSnapshot, Error>) -> Void = { [weak self] result in
+            DispatchQueue.main.async {
+                self?.finishUsageFetch(result)
+            }
+        }
+        if role == .codex {
+            codexProvider.fetch(completion)
+        } else {
+            claudeProvider.fetch(completion)
+        }
+    }
+
+    private func finishUsageFetch(_ result: Result<UsageSnapshot, Error>) {
+        usageState.isFetching = false
+        switch result {
+        case .success(let snapshot):
+            usageState.snapshot = snapshot
+            usageState.lastError = nil
+            usageState.lastSuccess = Date()
+            let weekly = snapshot.weekly.map { String(format: "%.1f%%", $0.usedPercent) } ?? "n/a"
+            logLine("weekly used \(weekly) (\(snapshot.source))")
+        case .failure(let error):
+            usageState.lastError = error.localizedDescription
+            logLine("error: \(error.localizedDescription)")
+        }
+        render()
+    }
+
+    private func refreshWeather() {
+        guard role == .main, !weatherFetching else { return }
+        weatherFetching = true
+        weatherProvider.fetch { [weak self] result in
+            guard let self = self else { return }
+            self.weatherFetching = false
+            switch result {
+            case .success(let snapshot):
+                self.weatherSnapshot = snapshot
+                self.weatherError = nil
+                logLine("weather \(snapshot.temperature)°C, code \(snapshot.code) (\(snapshot.locationSource))")
+            case .failure(let error):
+                self.weatherError = error.localizedDescription
+                logLine("weather error: \(error.localizedDescription)")
+            }
+            self.render()
+        }
+    }
+
+    private func refreshNow() {
+        switch role {
+        case .main:
+            refreshWeather()
+        case .codex:
+            logo = LogoLoader.load("codex")
+            render()
+            refreshUsage()
+        case .claude:
+            logo = LogoLoader.load("claude")
+            render()
+            refreshUsage()
+        }
+    }
+
+    // MARK: Menus
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        switch role {
+        case .main:
+            buildWeatherMenu(menu)
+        case .codex:
+            buildUsageMenu(menu, title: "Codex")
+        case .claude:
+            buildUsageMenu(menu, title: "Claude")
+        }
+        menu.addItem(NSMenuItem.separator())
+        addAction(menu, title: "立即更新", action: #selector(refreshEverything), key: "r")
+        if role == .main {
+            let login = addAction(menu, title: "登入時自動開啟", action: #selector(toggleLoginItem), key: "")
+            login.state = LoginItem.isEnabled ? .on : .off
+        }
+        menu.addItem(NSMenuItem.separator())
+        addAction(menu, title: "結束 AI 用量列", action: #selector(quitApp), key: "q")
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        guard role != .main else { return }
+        if Date().timeIntervalSince(usageState.lastSuccess ?? .distantPast) > 120 {
+            refreshUsage()
+        }
+    }
+
+    private func buildUsageMenu(_ menu: NSMenu, title: String) {
+        addInfo(menu, "\(title) 用量（已用）", bold: true)
+        if let snapshot = usageState.snapshot {
+            if let weekly = snapshot.weekly {
+                addInfo(menu, "每週：\(displayPercent(weekly))%" + resetDescription(weekly))
+            } else {
+                addInfo(menu, "每週：沒有資料")
+            }
+            if let session = snapshot.session {
+                addInfo(menu, "5 小時：\(displayPercent(session))%" + resetDescription(session))
+            }
+            addInfo(menu, "來源：\(snapshot.source)")
+            if let lastSuccess = usageState.lastSuccess {
+                addInfo(menu, "更新時間：\(timeFormatter.string(from: lastSuccess))")
+            }
+        } else if usageState.isFetching {
+            addInfo(menu, "讀取中…")
+        }
+        if let error = usageState.lastError {
+            addInfo(menu, "⚠️ \(error)")
+        }
+    }
+
+    private func buildWeatherMenu(_ menu: NSMenu) {
+        addInfo(menu, "天氣", bold: true)
+        if let weather = weatherSnapshot {
+            let temperature = "\(Int(weather.temperature.rounded()))°C"
+            addInfo(menu, "\(weather.place ?? "目前位置")・\(Weather.description(code: weather.code)) \(temperature)")
+            addInfo(menu, "位置：\(weather.locationSource)・資料：Open-Meteo")
+            addInfo(menu, "更新時間：\(timeFormatter.string(from: weather.fetchedAt))")
+        } else {
+            addInfo(menu, weatherFetching ? "讀取中…" : "沒有資料")
+        }
+        if let error = weatherError {
+            addInfo(menu, "⚠️ \(error)")
+        }
+    }
+
+    private func resetDescription(_ window: UsageWindow) -> String {
+        guard let resetsAt = window.resetsAt, resetsAt > Date() else { return "" }
+        return "　\(resetFormatter.string(from: resetsAt)) 重設（還有 \(relativeDescription(resetsAt))）"
+    }
+
+    @discardableResult
+    private func addAction(_ menu: NSMenu, title: String, action: Selector, key: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        item.isEnabled = true
+        menu.addItem(item)
+        return item
+    }
+
+    private func addInfo(_ menu: NSMenu, _ text: String, bold: Bool = false) {
+        let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+        if bold {
+            item.attributedTitle = NSAttributedString(string: text, attributes: [
+                .font: NSFont.boldSystemFont(ofSize: NSFont.systemFontSize),
+            ])
+        }
+        item.isEnabled = true
+        menu.addItem(item)
+    }
+
+    // MARK: Actions
+
+    @objc private func refreshEverything() {
+        // Every process (this one included) listens for this and refreshes its own item.
+        DistributedNotificationCenter.default().postNotificationName(Signals.refresh, object: nil, userInfo: nil,
+                                                                     deliverImmediately: true)
+    }
+
+    @objc private func refreshRequested(_ notification: Notification) {
+        refreshNow()
+    }
+
+    @objc private func toggleLoginItem() {
+        LoginItem.toggle()
+    }
+
+    @objc private func quitApp() {
+        isQuitting = true
+        DistributedNotificationCenter.default().postNotificationName(Signals.quitAll, object: nil, userInfo: nil,
+                                                                     deliverImmediately: true)
+        if role == .main { terminateHelpers() }
+        NSApp.terminate(nil)
+    }
+
+    @objc private func quitRequested(_ notification: Notification) {
+        isQuitting = true
+        if role == .main { terminateHelpers() }
+        NSApp.terminate(nil)
+    }
+
+    @objc private func periodicRefresh() {
+        if role == .main {
+            refreshWeather()
+        } else {
+            refreshUsage()
+        }
+    }
+
+    @objc private func minuteTick() {
+        render()
+    }
+
+    @objc private func systemDidWake(_ notification: Notification) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            self?.refreshNow()
+        }
+    }
+}

@@ -1,0 +1,116 @@
+# AI 用量列（AIUsageBar）
+
+在 Mac 選單列顯示三格：天氣、Codex 每週已用額度、Claude 每週已用額度
+（Logo＋小字 Weekly＋粗體百分比）。
+
+## 安裝與更新
+
+需要 macOS 13 以上，以及 Xcode 或命令列工具（沒有的話先執行 `xcode-select --install`）。
+在這個資料夾執行：
+
+```sh
+bash build.sh
+```
+
+它會編譯、裝到 `/Applications/AIUsageBar.app`（沒有寫入權限時改裝到 `~/Applications`）、
+跑一次診斷，然後啟動。改了程式之後再跑一次就會更新。
+
+這個資料夾放在哪裡都可以。App 會記住自己是從哪個資料夾編譯的，執行紀錄 `app.log`
+和自訂 Logo（`icons/`）都在這個資料夾裡；搬動資料夾之後重新執行 `build.sh` 即可。
+
+第一次執行時，macOS 可能會詢問定位權限（天氣用），以及鑰匙圈裡的
+「Claude Code-credentials」（Claude 用量用，請按「永遠允許」）。
+
+## 使用
+
+- 點任一格會看到詳細數字、重設時間、「立即更新」和「結束 AI 用量列」；
+  「登入時自動開啟」在天氣那格的選單裡。
+- 數字變淡代表超過 30 分鐘沒有成功更新（天氣是 90 分鐘）。
+- 「結束 AI 用量列」會三格一起結束。
+
+## 為什麼是三個程序
+
+macOS 27 和 Thaw 之類的選單列管理工具都是以 app 為單位群組、隱藏選單列項目，
+同一個 app 的項目會綁在一起。所以 AI 用量列拆成三個獨立的 app：
+
+| 程序 | Bundle ID | 顯示 |
+| --- | --- | --- |
+| `AIUsageBar.app` | `local.aiusagebar.app` | 天氣；負責啟動和看顧另外兩個 |
+| `Contents/Helpers/AIUsageBar Codex.app` | `local.aiusagebar.codex` | Codex |
+| `Contents/Helpers/AIUsageBar Claude.app` | `local.aiusagebar.claude` | Claude |
+
+三個 app 用同一個執行檔，依 Bundle ID 決定自己的角色（`AppRole`），彼此用
+DistributedNotificationCenter 通知「立即更新」和「全部結束」。小幫手意外結束時，
+主程式會重新啟動它（10 分鐘內最多 3 次）；主程式不在時，小幫手會自己結束。
+
+## 資料從哪裡來
+
+程式只在你的 Mac 上執行，沒有自己的伺服器。
+
+- **Codex**：問 Codex CLI 自己的本機服務（`codex app-server` 的 `account/rateLimits/read`）；
+  不行時讀 `~/.codex/sessions` 裡最新的 `rate_limits` 紀錄。
+- **Claude**：用 Claude Code 存在鑰匙圈的登入（`Claude Code-credentials`）查詢
+  `api.anthropic.com/api/oauth/usage`，token 只送到 api.anthropic.com，也不會寫進紀錄。
+  登入過期時，會讓 Claude Code 自己更新登入（最多每 15 分鐘一次）；本程式不會自己換發或改動登入資料。
+- **天氣**：定位服務，或 IP 推估的大概位置（ipapi.co、ipwho.is），天氣資料來自 Open-Meteo。
+
+## Logo
+
+本程式不自己畫任何公司的商標，會依序找：
+
+1. 這個資料夾的 `icons/codex.png`、`icons/claude.png`（也可以用 .pdf 或 .svg），
+   或 `~/Library/Application Support/AIUsageBar/icons/` 裡的同名檔案
+2. `icons.json` 指定的圖檔，或其他 App 裡的具名圖片
+3. Mac 上已安裝的 App 內附的選單列圖示（Claude.app、ChatGPT.app、Codex.app）
+
+都找不到時用圓圈字母代替。換好圖之後在選單按「立即更新」。詳見 [icons/README.md](icons/README.md)。
+
+## 紀錄與診斷
+
+- 執行紀錄：`app.log`（這個資料夾不在時改寫到 `~/Library/Logs/AIUsageBar.log`）
+- 編譯紀錄：`build.log`
+- `build.sh` 每次安裝後會執行 `AIUsageBar --diagnose --preview preview.png`：
+  檢查 codex／claude 指令、Logo、天氣和兩邊的用量，並畫出 `preview.png`（範例數字）
+  和 `preview-live.png`（目前的數字）。紀錄裡不會出現任何 token。
+
+這些檔案都列在 `.gitignore`，不會進 git。
+
+## 程式結構
+
+```text
+build.sh                        編譯、安裝、診斷、啟動
+icons/                          自訂 Logo（見 icons/README.md）
+Sources/
+  App/
+    AIUsageBarMain.swift        進入點；--diagnose 時改跑診斷
+    AppDelegate.swift           選單列項目、選單、定時更新；主程式另外管理兩個小幫手
+    AppRole.swift               三個程序的角色、Bundle ID、程序間的通知
+    LoginItem.swift             登入時自動開啟
+    Diagnostics.swift           診斷模式
+  Usage/
+    Usage.swift                 用量資料（每週、5 小時視窗）和顯示用的百分比
+    CodexProvider.swift         Codex：codex app-server，或本機紀錄
+    ClaudeProvider.swift        Claude：鑰匙圈裡的登入＋用量 API
+    ClaudeTerminalProbe.swift   讓 Claude Code 在短暫的終端機工作階段裡更新自己的登入
+  Weather/
+    Weather.swift               天氣資料、天氣代碼對應的圖示和說明
+    WeatherProvider.swift       定位、IP 位置、Open-Meteo
+  Drawing/
+    Renderer.swift              畫選單列的圖（template image，大小都依選單列字級等比例計算）
+    LogoLoader.swift            找 Logo 並裁掉透明邊
+  Support/
+    AppError.swift              顯示在選單裡的錯誤訊息
+    Paths.swift                 來源資料夾、~/Library/Application Support/AIUsageBar
+    Log.swift                   紀錄檔
+    LockedData.swift            執行緒安全的位元組緩衝
+    Shell.swift                 執行指令；取得登入 shell 的 PATH
+    HTTP.swift                  背景執行緒用的同步 GET
+    JSON.swift                  JSON 小工具
+```
+
+## 移除
+
+1. 如果開了「登入時自動開啟」，先在天氣那格的選單把它關掉，再按「結束 AI 用量列」。
+2. 刪除 `/Applications/AIUsageBar.app`（或 `~/Applications/AIUsageBar.app`）和
+   `~/Library/Application Support/AIUsageBar`。
+3. 不再需要原始碼的話，也可以刪除這個資料夾。

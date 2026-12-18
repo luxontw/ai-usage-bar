@@ -1,0 +1,15 @@
+# macOS
+.DS_Store
+
+# Written by build.sh and the app
+build.log
+app.log
+preview.png
+preview-live.png
+*.app/
+*.app.building/
+
+# Your own logos and logo settings (they stay on this Mac)
+/icons/*
+!/icons/README.md
+/icons.json
