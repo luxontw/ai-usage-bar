@@ -60,6 +60,8 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the release notes list the commits since the previous tag
 
       - uses: actions/download-artifact@v8
         with:
@@ -70,15 +72,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
           files=(dist/AIUsageBar.dmg dist/AIUsageBar.zip dist/SHA256SUMS.txt)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
-            sed "s/{{VERSION}}/$version/g" .github/release-notes.md > "$RUNNER_TEMP/notes.md"
+            # Titled with the tag alone (for example v1.0.0); the notes come from the commits.
+            bash scripts/release-notes.sh "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
             gh release create "$GITHUB_REF_NAME" "${files[@]}" \
               --verify-tag \
-              --title "AI 用量列 $version" \
-              --notes-file "$RUNNER_TEMP/notes.md" \
-              --generate-notes
+              --title "$GITHUB_REF_NAME" \
+              --notes-file "$RUNNER_TEMP/notes.md"
           fi

@@ -149,8 +149,11 @@ GitHub Actions（`.github/workflows/build.yml`）在每次 push 和 pull request
    git push origin v1.0.1
    ```
 
-CI 會檢查 tag 和 `VERSION` 一致，然後建立 Release，附上 `AIUsageBar.dmg`、`AIUsageBar.zip`
-和 `SHA256SUMS.txt`。Release 說明的開頭來自 `.github/release-notes.md`，後面接自動產生的變更清單。
+CI 會檢查 tag 和 `VERSION` 一致，然後建立 Release，標題就是 tag（例如 `v1.0.1`），附上
+`AIUsageBar.dmg`、`AIUsageBar.zip` 和 `SHA256SUMS.txt`。Release 說明由 `scripts/release-notes.sh`
+照 `.github/release-notes.md` 的格式產生：版本和日期、Full Changelog 連結，以及上一個 tag 之後的
+commit，依 Conventional Commits 的類型分組（`feat:` → Features、`fix:` → Fixes、`ci:` → CI…）。
+所以 commit 訊息會直接出現在 Release 說明裡。想先看看：`bash scripts/release-notes.sh v1.0.1`。
 Build number 是 git commit 的數量。
 
 想在本機做出一樣的檔案：`bash scripts/package.sh`（輸出在 `dist/`）。
@@ -163,12 +166,13 @@ VERSION                         版本號
 scripts/
   make-bundle.sh                編譯並組出 AIUsageBar.app（三個 app、ad-hoc 簽章），build.sh 和 package.sh 共用
   package.sh                    給 Releases 用：通用版的 .dmg、.zip 和 SHA-256
+  release-notes.sh              從 commit 產生 Release 說明
   make-icon.swift               從 gauge.svg 產生 App 圖示
 Resources/AppIcon/              App 圖示：gauge.svg（Lucide）、授權條款、AppIcon.icns、AppIcon.png
 Resources/Localization/         介面文字：en.lproj、zh-Hant.lproj
 .github/
   workflows/build.yml           CI：編譯；push v* tag 時發布 Release
-  release-notes.md              Release 說明的開頭（安裝步驟）
+  release-notes.md              Release 說明的格式
 icons/                          自訂 Logo（見 icons/README.md）
 Sources/
   App/
