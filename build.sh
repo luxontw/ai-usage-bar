@@ -1,10 +1,10 @@
 #!/bin/bash
-# AI 用量列（ai-usage-bar）：編譯、安裝、檢查，然後啟動。
-# 用法：bash build.sh（在這個資料夾裡，或用完整路徑執行；資料夾放在哪裡都可以）
-# 版本號在 VERSION；給 GitHub Releases 用的通用版本由 scripts/package.sh 產生。
+# AI Usage Bar (ai-usage-bar): builds, installs and checks the app, then starts it.
+# usage: bash build.sh (from this folder or by its full path; the folder can be anywhere)
+# The version is in VERSION; scripts/package.sh makes the universal build for GitHub Releases.
 #
-# 安裝成三個程序（主 app＋兩個內含的小幫手），讓 macOS 27 和 Thaw 之類的選單列管理工具
-# 把「天氣」「Codex」「Claude」當成三個不同的 app，各自顯示或隱藏。
+# Installs three processes (the main app and two helpers inside it), so that macOS 27 and menu bar
+# managers such as Thaw treat the weather, Codex and Claude items as three apps, shown or hidden separately.
 set -u
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -19,7 +19,7 @@ echo "macOS $(sw_vers -productVersion) ($(uname -m))"
 echo "source: $SRC"
 
 if ! xcrun --find swiftc >/dev/null 2>&1; then
-  echo "❌ 找不到 Swift 編譯器。請先執行：xcode-select --install ，裝好後再跑一次這個指令。"
+  echo "❌ Can't find the Swift compiler. Run xcode-select --install, then run this again."
   exit 1
 fi
 xcrun swiftc --version 2>&1 | head -1
@@ -29,7 +29,7 @@ if [ -w /Applications ]; then
   DEST="/Applications"
 else
   DEST="$HOME/Applications"
-  echo "⚠️ 沒有 /Applications 的寫入權限，改裝在 ${DEST}（用 Thaw 時請把隱藏方式設成 Native）"
+  echo "⚠️ No write access to /Applications; installing in ${DEST} instead"
 fi
 APP="$DEST/AIUsageBar.app"
 echo "install to: $APP"
@@ -57,7 +57,7 @@ mkdir -p "$SUPPORT/icons"
 
 # The app keeps its log (app.log) and looks for custom logos (icons/) in the folder it was built from.
 if ! bash "$SRC/scripts/make-bundle.sh" "$BUILD" --source-dir "$SRC"; then
-  echo "❌ BUILD FAILED（編譯失敗，錯誤訊息在上面）"
+  echo "❌ BUILD FAILED (see the errors above)"
   rm -rf "$BUILD"
   exit 1
 fi
@@ -68,7 +68,7 @@ echo "✅ installed $APP"
 
 if [ -f "$SRC/icons.json" ]; then cp "$SRC/icons.json" "$SUPPORT/icons.json"; fi
 
-echo "== diagnose（如果跳出鑰匙圈視窗詢問 Claude Code-credentials，請按「永遠允許」）"
+echo "== diagnose (if the keychain asks about Claude Code-credentials, choose Always Allow)"
 "$APP/Contents/MacOS/AIUsageBar" --diagnose --preview "$SRC/preview.png"
 
 echo "== launching"
@@ -76,4 +76,4 @@ open "$APP"
 sleep 6
 echo "running processes:"
 pgrep -fl "AIUsageBar.app" | sed 's#^#  #'
-echo "✅ 完成！選單列會出現三格：天氣、Codex、Claude，在 Thaw 裡是三個獨立的 app。"
+echo "✅ Done. The menu bar shows three items: weather, Codex and Claude."

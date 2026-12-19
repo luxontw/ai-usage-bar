@@ -15,4 +15,5 @@ preview-live.png
 # Your own logos and logo settings (they stay on this Mac)
 /icons/*
 !/icons/README.md
+!/icons/README.zh-TW.md
 /icons.json

@@ -41,8 +41,8 @@ enum Signals {
     static let quitAll = Notification.Name("local.aiusagebar.quitAll")
     /// A menu opened: the helpers update their usage if it is more than 2 minutes old.
     static let menuOpened = Notification.Name("local.aiusagebar.menuOpened")
-    /// "登入時開啟" was chosen in a helper's menu; only the main app can change it.
+    /// Open at Login was chosen in a helper's menu; only the main app can change it.
     static let toggleLoginItem = Notification.Name("local.aiusagebar.toggleLoginItem")
-    /// "停用" or "啟用" was chosen in a helper's menu (userInfo: item, on); only the main app can change it.
+    /// An item was turned off or on in a helper's menu (userInfo: item, on); only the main app can change it.
     static let switchItem = Notification.Name("local.aiusagebar.switchItem")
 }

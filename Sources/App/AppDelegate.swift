@@ -30,7 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         (role: .codex, identifier: BundleIDs.codex, file: "AIUsageBar Codex.app"),
     ]
 
-    /// What a "停用" or "啟用" menu item does.
+    /// What turning an item off or on from its section title does.
     private struct ItemSwitch {
         var item: AppRole
         var on: Bool

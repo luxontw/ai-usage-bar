@@ -7,9 +7,9 @@ struct WeatherState: Codable {
     var snapshot: WeatherSnapshot?
     var error: String?
     var isFetching = false
-    /// "登入時開啟" belongs to the main app; the helpers show it from here.
+    /// Open at Login belongs to the main app; the helpers show it from here.
     var openAtLogin = false
-    /// The items turned off with "停用" (see ItemSwitches), also kept by the main app.
+    /// The items turned off from the menu (see ItemSwitches), also kept by the main app.
     var turnedOffItems: Set<AppRole> = []
 }
 

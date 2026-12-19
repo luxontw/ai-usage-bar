@@ -1,4 +1,4 @@
-// Which of the three menu bar items are on: each section of the menu has "停用" or "啟用".
+// Which of the three menu bar items are on: clicking a section title in the menu turns its item off or on.
 
 import Foundation
 
@@ -17,7 +17,7 @@ enum ItemSwitches {
     }
 
     /// The last item that is on is not turned off, since no menu would be left to turn it back on:
-    /// "停用" on it quits the app instead (see AppDelegate.switchItem).
+    /// turning it off quits the app instead (see AppDelegate.switchItem).
     static func canTurnOff(_ item: AppRole, turnedOff: Set<AppRole>) -> Bool {
         !turnedOff.contains(item) && AppRole.allCases.count - turnedOff.count > 1
     }
