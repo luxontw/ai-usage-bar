@@ -70,18 +70,18 @@ final class ClaudeProvider {
 
     private func fetchUsage(allowRefresh: Bool) throws -> UsageSnapshot {
         guard var credentials = readCredentials() else {
-            throw AppError("找不到 Claude Code 的登入資料（請先在終端機執行 claude 並登入）")
+            throw AppError(localized("error.claudeNoLogin"))
         }
         if let expiresAt = credentials.expiresAt, expiresAt < Date().addingTimeInterval(60) {
             logLine("Claude token expired at \(expiresAt)")
             if allowRefresh, refreshViaClaudeCode(), let renewed = readCredentials() {
                 credentials = renewed
             } else {
-                throw AppError("Claude Code 的登入已過期；打開一次 Claude Code 就會恢復")
+                throw AppError(localized("error.claudeLoginExpired"))
             }
         }
         guard let url = URL(string: "https://api.anthropic.com/api/oauth/usage") else {
-            throw AppError("網址錯誤")
+            throw AppError(localized("error.badURL"))
         }
         let response = HTTP.get(url, headers: [
             "Authorization": "Bearer \(credentials.accessToken)",
@@ -94,16 +94,16 @@ final class ClaudeProvider {
             if allowRefresh, refreshViaClaudeCode() {
                 return try fetchUsage(allowRefresh: false)
             }
-            throw AppError("Claude 登入已失效（401）；打開一次 Claude Code 就會恢復")
+            throw AppError(localized("error.claudeUnauthorized"))
         }
         if response.status == 429 {
-            throw AppError("Claude 用量查詢太頻繁（429），稍後重試")
+            throw AppError(localized("error.claudeRateLimited"))
         }
         guard response.status == 200, let data = response.data else {
-            throw AppError("Claude 用量查詢失敗：HTTP \(response.status) \(response.error ?? "")")
+            throw AppError(localized("error.claudeFailed", response.status, response.error ?? ""))
         }
         guard let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw AppError("Claude 用量回傳的格式看不懂")
+            throw AppError(localized("error.claudeUnreadable"))
         }
         func window(_ key: String, minutes: Int) -> UsageWindow? {
             guard let dictionary = object[key] as? [String: Any],

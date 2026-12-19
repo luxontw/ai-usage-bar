@@ -1,0 +1,3 @@
+/* 詢問定位權限時顯示的說明（只有主程式用到）。App 名稱由 scripts/make-bundle.sh 加上。 */
+"NSLocationUsageDescription" = "用你所在的位置在選單列顯示天氣。";
+"NSLocationWhenInUseUsageDescription" = "用你所在的位置在選單列顯示天氣。";

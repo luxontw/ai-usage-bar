@@ -1,5 +1,5 @@
 # Builds the universal app on every push and pull request.
-# Pushing a tag like v1.2 (it must match the VERSION file) also publishes a GitHub release
+# Pushing a tag like v1.0.1 (it must match the VERSION file) also publishes a GitHub release
 # with AIUsageBar.dmg, AIUsageBar.zip and SHA256SUMS.txt.
 name: Build
 

@@ -1,0 +1,83 @@
+/* 繁體中文。每個 key 在 en.lproj/Localizable.strings 也要有；%@ 是文字、%ld 是整數，%1$@ 這種寫法可以調換順序。 */
+
+/* 選單 */
+"menu.weather" = "天氣";
+"menu.usage" = "%@ 用量";
+"menu.loading" = "載入中";
+"menu.fetching" = "更新中";
+"menu.noData" = "無資料";
+"menu.currentLocation" = "目前位置";
+"menu.weatherLine" = "%1$@ • %2$@ %3$@";
+"menu.error" = "⚠️ %@";
+"menu.weekly" = "每週";
+"menu.session" = "5 小時";
+"menu.percent" = "%1$@：%2$ld%%";
+"menu.weeklyNoData" = "每週：無資料";
+"menu.resets" = "%1$@ 重設（還有 %2$@）";
+"menu.sources" = "來源：%@";
+"menu.updated" = "更新時間：%@";
+"menu.updateNow" = "立即更新";
+"menu.openAtLogin" = "登入時開啟";
+"menu.quit" = "結束";
+"menu.turnOff" = "停用";
+"menu.turnOn" = "啟用";
+
+/* 選單列：用量數字上面的小字，以及游標停在上面時的提示 */
+"menubar.weekly" = "Weekly";
+"tooltip.usageLoading" = "%@：更新中";
+"tooltip.usage" = "%1$@ 每週額度已用 %2$ld%%";
+"tooltip.usageResets" = "，%@ 重設";
+"tooltip.error" = "%1$@：%2$@";
+"tooltip.weatherLoading" = "天氣：更新中";
+"tooltip.weather" = "%1$@ • %2$@ %3$@";
+"tooltip.weatherError" = "天氣：%@";
+
+/* 數字、日期和時間長度 */
+"format.percent" = "%ld%%";
+"format.temperature" = "%ld°C";
+"format.temperatureMissing" = "--°C";
+"format.listSeparator" = " • ";
+"format.resetTime" = "M/d（EEEEE）HH:mm";
+"duration.daysHours" = "%1$ld 天 %2$ld 小時";
+"duration.hoursMinutes" = "%1$ld 小時 %2$ld 分";
+"duration.minutes" = "%ld 分鐘";
+
+/* 天氣（Open-Meteo WMO 天氣代碼） */
+"weather.clear" = "晴";
+"weather.mainlyClear" = "大致晴朗";
+"weather.partlyCloudy" = "局部多雲";
+"weather.overcast" = "陰天";
+"weather.fog" = "有霧";
+"weather.drizzle" = "毛毛雨";
+"weather.rain" = "下雨";
+"weather.heavyRain" = "大雨";
+"weather.snow" = "下雪";
+"weather.showers" = "陣雨";
+"weather.heavyShowers" = "強陣雨";
+"weather.snowShowers" = "陣雪";
+"weather.thunderstorm" = "雷雨";
+"weather.cloudy" = "多雲";
+
+/* 資料來源 */
+"source.codexLocalLogs" = "Codex CLI 本機紀錄";
+
+/* 錯誤訊息 */
+"error.unknown" = "未知錯誤";
+"error.badURL" = "網址錯誤";
+"error.timeout" = "逾時";
+"error.codexNotInstalled" = "找不到 Codex 指令（Codex CLI 沒有安裝？）";
+"error.codexExited" = "Codex app-server 結束（代碼 %ld）";
+"error.codexExitedDetail" = "Codex app-server 結束（代碼 %1$ld）：%2$@";
+"error.codexNoResponse" = "Codex app-server 沒有回應";
+"error.codexInitializeFailed" = "Codex 初始化失敗：%@";
+"error.codexReported" = "Codex 回報錯誤：%@";
+"error.codexUnreadable" = "Codex 回傳格式解析失敗";
+"error.codexNoWindows" = "Codex 沒有回報用量資料（可能不是以 ChatGPT plan 登入）";
+"error.claudeNoLogin" = "找不到 Claude Code 的登入資料（請先在終端機登入 Claude Code）";
+"error.claudeLoginExpired" = "Claude Code 的登入已過期，請重新打開一次 Claude Code";
+"error.claudeUnauthorized" = "Claude 登入已失效（HTTP 401），請重新打開一次 Claude Code";
+"error.claudeRateLimited" = "Claude 用量查詢過於頻繁（HTTP 429），稍後重試";
+"error.claudeFailed" = "Claude 用量查詢失敗：HTTP %1$ld %2$@";
+"error.claudeUnreadable" = "Claude 用量回傳格式解析失敗";
+"error.noLocation" = "無法取得目前位置";
+"error.weatherFailed" = "天氣資料讀取失敗（HTTP %ld）";

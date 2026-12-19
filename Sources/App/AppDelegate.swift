@@ -38,15 +38,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private let timeFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_Hant_TW")
+        formatter.locale = AppLanguage.locale
         formatter.dateFormat = "HH:mm"
         return formatter
     }()
 
     private let resetFormatter: DateFormatter = {
         let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_Hant_TW")
-        formatter.dateFormat = "M/d（EEEEE）HH:mm"
+        formatter.locale = AppLanguage.locale
+        formatter.dateFormat = localized("format.resetTime")
         return formatter
     }()
 
@@ -251,35 +251,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func renderUsage(_ item: NSStatusItem, fallbackSymbol: String, name: String, base: CGFloat) {
         var value = "—"
         var dimmed = true
-        var tooltip = "\(name)：讀取中…"
+        var tooltip = localized("tooltip.usageLoading", name)
         if let weekly = usageState.snapshot?.weekly {
             let percent = displayPercent(weekly)
-            value = "\(percent)%"
+            value = localized("format.percent", percent)
             dimmed = usageState.isStale
-            tooltip = "\(name) 每週額度已用 \(percent)%"
+            tooltip = localized("tooltip.usage", name, percent)
             if let resetsAt = weekly.resetsAt, resetsAt > Date() {
-                tooltip += "，\(resetFormatter.string(from: resetsAt)) 重設"
+                tooltip += localized("tooltip.usageResets", resetFormatter.string(from: resetsAt))
             }
         } else if let error = usageState.lastError {
-            tooltip = "\(name)：\(error)"
+            tooltip = localized("tooltip.error", name, error)
         }
-        item.button?.image = Renderer.usageImage(logo: logo, fallbackSymbol: fallbackSymbol, label: "Weekly",
+        item.button?.image = Renderer.usageImage(logo: logo, fallbackSymbol: fallbackSymbol,
+                                                 label: localized("menubar.weekly"),
                                                  value: value, dimmed: dimmed, base: base)
         item.button?.toolTip = tooltip
     }
 
     private func renderWeather(_ item: NSStatusItem, base: CGFloat) {
         var symbol = "cloud.fill"
-        var text = "--°C"
+        var text = localized("format.temperatureMissing")
         var dimmed = true
-        var tooltip = "天氣：讀取中…"
+        var tooltip = localized("tooltip.weatherLoading")
         if let weather = weatherState.snapshot {
             symbol = Weather.symbolName(code: weather.code, isDay: weather.isDay)
-            text = "\(Int(weather.temperature.rounded()))°C"
+            text = localized("format.temperature", Int(weather.temperature.rounded()))
             dimmed = Date().timeIntervalSince(weather.fetchedAt) > 90 * 60
-            tooltip = "\(weather.place ?? "目前位置")：\(Weather.description(code: weather.code)) \(text)"
+            tooltip = localized("tooltip.weather", weather.place ?? localized("menu.currentLocation"),
+                                Weather.description(code: weather.code), text)
         } else if let error = weatherState.error {
-            tooltip = "天氣：\(error)"
+            tooltip = localized("tooltip.weatherError", error)
         }
         item.button?.image = Renderer.weatherImage(symbol: symbol, text: text, dimmed: dimmed, base: base)
         item.button?.toolTip = tooltip
@@ -389,13 +391,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                  : usageRole == role ? usageState : SharedState.read(UsageState.self, from: usageRole))
         }
         // A section that is off shows only its title.
-        addSectionTitle(menu, "天氣", for: .main, main: main)
+        addSectionTitle(menu, localized("menu.weather"), for: .main, main: main)
         if !turnedOff.contains(.main) {
             buildWeatherSection(menu, weather)
         }
         for usage in usages {
             menu.addItem(NSMenuItem.separator())
-            addSectionTitle(menu, "\(usage.title) 用量", for: usage.role, main: main)
+            addSectionTitle(menu, localized("menu.usage", usage.title), for: usage.role, main: main)
             if !turnedOff.contains(usage.role) {
                 buildUsageSection(menu, usage.state)
             }
@@ -417,17 +419,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         if !sources.isEmpty {
-            addInfo(menu, "來源：" + sources.joined(separator: " • "))
+            addInfo(menu, localized("menu.sources", sources.joined(separator: localized("format.listSeparator"))))
         }
         // Clicking the update time (or ⌘R) updates everything now.
         let updated = updates.max().map { timeFormatter.string(from: $0) } ?? "—"
-        addAction(menu, title: "更新時間：\(updated)", action: #selector(refreshEverything), key: "r",
-                  hoverText: "立即更新")
-        let login = addAction(menu, title: "登入時開啟", action: #selector(toggleLoginItem), key: "")
+        addAction(menu, title: localized("menu.updated", updated), action: #selector(refreshEverything), key: "r",
+                  hoverText: localized("menu.updateNow"))
+        let login = addAction(menu, title: localized("menu.openAtLogin"), action: #selector(toggleLoginItem), key: "")
         login.state = main?.openAtLogin == true ? .on : .off
         login.isEnabled = main != nil
         menu.addItem(NSMenuItem.separator())
-        addAction(menu, title: "結束", action: #selector(quitApp), key: "q")
+        addAction(menu, title: localized("menu.quit"), action: #selector(quitApp), key: "q")
     }
 
     func menuWillOpen(_ menu: NSMenu) {
@@ -459,44 +461,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func buildUsageSection(_ menu: NSMenu, _ state: UsageState?) {
         guard let state = state else {
-            addInfo(menu, "沒有在執行")
+            addInfo(menu, localized("menu.loading"))
             return
         }
         if let snapshot = state.snapshot {
             if let weekly = snapshot.weekly {
-                addWindow(menu, label: "每週", weekly)
+                addWindow(menu, label: localized("menu.weekly"), weekly)
             } else {
-                addInfo(menu, "每週：沒有資料")
+                addInfo(menu, localized("menu.weeklyNoData"))
             }
             if let session = snapshot.session {
-                addWindow(menu, label: "5 小時", session)
+                addWindow(menu, label: localized("menu.session"), session)
             }
         } else if state.isFetching {
-            addInfo(menu, "讀取中…")
+            addInfo(menu, localized("menu.fetching"))
         }
         if let error = state.lastError {
-            addInfo(menu, "⚠️ \(error)")
+            addInfo(menu, localized("menu.error", error))
         }
     }
 
     private func buildWeatherSection(_ menu: NSMenu, _ state: WeatherState?) {
         guard let state = state else {
-            addInfo(menu, "沒有在執行")
+            addInfo(menu, localized("menu.loading"))
             return
         }
         if let weather = state.snapshot {
-            let temperature = "\(Int(weather.temperature.rounded()))°C"
-            addInfo(menu, "\(weather.place ?? "目前位置") • \(Weather.description(code: weather.code)) \(temperature)")
+            let temperature = localized("format.temperature", Int(weather.temperature.rounded()))
+            addInfo(menu, localized("menu.weatherLine", weather.place ?? localized("menu.currentLocation"),
+                                    Weather.description(code: weather.code), temperature))
         } else {
-            addInfo(menu, state.isFetching ? "讀取中…" : "沒有資料")
+            addInfo(menu, state.isFetching ? localized("menu.fetching") : localized("menu.noData"))
         }
         if let error = state.error {
-            addInfo(menu, "⚠️ \(error)")
+            addInfo(menu, localized("menu.error", error))
         }
     }
 
     /// A section's bold title. Clicking it turns that item off, or on again when it is off; the hint
-    /// says which ("停用" or "啟用"). Only the main app can change it, so the title is plain text while
+    /// says which (turn off or turn on). Only the main app can change it, so the title is plain text while
     /// its state is unknown.
     private func addSectionTitle(_ menu: NSMenu, _ title: String, for item: AppRole, main: WeatherState?) {
         guard let main = main else {
@@ -505,7 +508,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let isOn = !main.turnedOffItems.contains(item)
         let menuItem = addAction(menu, title: title, action: #selector(switchItemChosen(_:)), key: "",
-                                 hoverText: isOn ? "停用" : "啟用", bold: true)
+                                 hoverText: isOn ? localized("menu.turnOff") : localized("menu.turnOn"), bold: true)
         menuItem.representedObject = ItemSwitch(item: item, on: !isOn)
     }
 
@@ -513,9 +516,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func addWindow(_ menu: NSMenu, label: String, _ window: UsageWindow) {
         var resetText: String?
         if let resetsAt = window.resetsAt, resetsAt > Date() {
-            resetText = "\(resetFormatter.string(from: resetsAt)) 重設（還有 \(relativeDescription(resetsAt))）"
+            resetText = localized("menu.resets", resetFormatter.string(from: resetsAt), relativeDescription(resetsAt))
         }
-        addInfo(menu, "\(label)：\(displayPercent(window))%", hoverText: resetText)
+        addInfo(menu, localized("menu.percent", label, displayPercent(window)), hoverText: resetText)
     }
 
     @discardableResult

@@ -55,7 +55,7 @@ final class CodexProvider {
     /// Asks Codex's own local server for the rate limits (Codex handles its own login refresh).
     private func fetchViaAppServer() throws -> UsageSnapshot {
         guard let codexPath = ShellEnvironment.shared.which("codex") else {
-            throw AppError("找不到 codex 指令（Codex CLI 沒有安裝？）")
+            throw AppError(localized("error.codexNotInstalled"))
         }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: codexPath)
@@ -118,10 +118,12 @@ final class CodexProvider {
                     if let response = collector.response(for: id) { return response }
                     let detail = String(decoding: stderrText.tail(300), as: UTF8.self)
                         .trimmingCharacters(in: .whitespacesAndNewlines)
-                    throw AppError("codex app-server 結束了（代碼 \(process.terminationStatus)）\(detail.isEmpty ? "" : "：\(detail)")")
+                    let code = Int(process.terminationStatus)
+                    throw AppError(detail.isEmpty ? localized("error.codexExited", code)
+                                                  : localized("error.codexExitedDetail", code, detail))
                 }
                 let remaining = deadline.timeIntervalSinceNow
-                if remaining <= 0 { throw AppError("codex app-server 沒有回應") }
+                if remaining <= 0 { throw AppError(localized("error.codexNoResponse")) }
                 _ = wakeup.wait(timeout: .now() + min(remaining, 0.5))
             }
         }
@@ -130,24 +132,24 @@ final class CodexProvider {
         try send(["id": 1, "method": "initialize", "params": ["clientInfo": clientInfo]])
         let initialized = try waitForResponse(1, timeout: 20)
         if let error = initialized["error"] as? [String: Any] {
-            throw AppError("codex initialize 失敗：\(error["message"] as? String ?? "未知錯誤")")
+            throw AppError(localized("error.codexInitializeFailed", error["message"] as? String ?? localized("error.unknown")))
         }
         let emptyParams: [String: Any] = [:]
         try send(["method": "initialized", "params": emptyParams])
         try send(["id": 2, "method": "account/rateLimits/read", "params": emptyParams])
         let response = try waitForResponse(2, timeout: 20)
         if let error = response["error"] as? [String: Any] {
-            throw AppError("codex 回報錯誤：\(error["message"] as? String ?? "未知錯誤")")
+            throw AppError(localized("error.codexReported", error["message"] as? String ?? localized("error.unknown")))
         }
         guard let result = response["result"] as? [String: Any],
               let limits = (result["rateLimits"] ?? result["rate_limits"]) as? [String: Any] else {
-            throw AppError("codex 回傳的格式看不懂")
+            throw AppError(localized("error.codexUnreadable"))
         }
         let now = Date()
         let rawWindows: [Any?] = [limits["primary"], limits["secondary"]]
         let windows = rawWindows.compactMap { CodexProvider.window(from: $0 as? [String: Any], reference: now) }
         guard !windows.isEmpty else {
-            throw AppError("codex 沒有回報用量視窗（可能不是用 ChatGPT 方案登入）")
+            throw AppError(localized("error.codexNoWindows"))
         }
         let classified = CodexProvider.classify(windows)
         return UsageSnapshot(weekly: classified.weekly, session: classified.session, fetchedAt: now,
@@ -237,7 +239,7 @@ final class CodexProvider {
             guard !windows.isEmpty else { continue }
             let classified = classify(windows)
             return UsageSnapshot(weekly: classified.weekly, session: classified.session, fetchedAt: reference,
-                                 source: "Codex CLI 本機紀錄")
+                                 source: localized("source.codexLocalLogs"))
         }
         return nil
     }

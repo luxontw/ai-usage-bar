@@ -42,7 +42,7 @@ func relativeDescription(_ date: Date) -> String {
     let days = seconds / 86_400
     let hours = (seconds % 86_400) / 3_600
     let minutes = (seconds % 3_600) / 60
-    if days > 0 { return "\(days) 天 \(hours) 小時" }
-    if hours > 0 { return "\(hours) 小時 \(minutes) 分" }
-    return "\(max(minutes, 1)) 分鐘"
+    if days > 0 { return localized("duration.daysHours", days, hours) }
+    if hours > 0 { return localized("duration.hoursMinutes", hours, minutes) }
+    return localized("duration.minutes", max(minutes, 1))
 }

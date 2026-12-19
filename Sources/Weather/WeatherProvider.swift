@@ -101,7 +101,7 @@ final class WeatherProvider: NSObject, CLLocationManagerDelegate {
             finished = true
             done()
         }
-        geocoder.reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "zh_Hant_TW")) { [weak self] placemarks, error in
+        geocoder.reverseGeocodeLocation(location, preferredLocale: AppLanguage.locale) { [weak self] placemarks, error in
             DispatchQueue.main.async {
                 if let placemark = placemarks?.first {
                     self?.placeName = WeatherProvider.cityName(placemark)
@@ -153,7 +153,7 @@ final class WeatherProvider: NSObject, CLLocationManagerDelegate {
         let latitude: Double
         let longitude: Double
         var placeName = place
-        var source = "定位服務"
+        var source = "Location Services"
         if let location = location {
             latitude = location.coordinate.latitude
             longitude = location.coordinate.longitude
@@ -161,13 +161,13 @@ final class WeatherProvider: NSObject, CLLocationManagerDelegate {
             latitude = guess.latitude
             longitude = guess.longitude
             placeName = placeName ?? guess.city
-            source = "IP 位置（大概）"
+            source = "IP address (approximate)"
         } else {
-            return .failure(AppError("無法取得目前位置"))
+            return .failure(AppError(localized("error.noLocation")))
         }
 
         guard var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast") else {
-            return .failure(AppError("網址錯誤"))
+            return .failure(AppError(localized("error.badURL")))
         }
         components.queryItems = [
             URLQueryItem(name: "latitude", value: String(format: "%.3f", latitude)),
@@ -175,13 +175,13 @@ final class WeatherProvider: NSObject, CLLocationManagerDelegate {
             URLQueryItem(name: "current", value: "temperature_2m,weather_code,is_day"),
             URLQueryItem(name: "timezone", value: "auto"),
         ]
-        guard let url = components.url else { return .failure(AppError("網址錯誤")) }
+        guard let url = components.url else { return .failure(AppError(localized("error.badURL"))) }
         let response = HTTP.get(url, headers: ["User-Agent": "AIUsageBar/1.0"])
         guard response.status == 200, let data = response.data,
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let current = object["current"] as? [String: Any],
               let temperature = number(current["temperature_2m"]) else {
-            return .failure(AppError("天氣資料讀取失敗（HTTP \(response.status)）"))
+            return .failure(AppError(localized("error.weatherFailed", response.status)))
         }
         let code = Int(number(current["weather_code"]) ?? 3)
         let isDay = (number(current["is_day"]) ?? 1) >= 1

@@ -32,20 +32,20 @@ enum Weather {
 
     static func description(code: Int) -> String {
         switch code {
-        case 0: return "晴"
-        case 1: return "大致晴朗"
-        case 2: return "局部多雲"
-        case 3: return "陰天"
-        case 45, 48: return "有霧"
-        case 51, 53, 55, 56, 57: return "毛毛雨"
-        case 61, 63, 66: return "下雨"
-        case 65, 67: return "大雨"
-        case 71, 73, 75, 77: return "下雪"
-        case 80, 81: return "陣雨"
-        case 82: return "強陣雨"
-        case 85, 86: return "陣雪"
-        case 95, 96, 99: return "雷雨"
-        default: return "多雲"
+        case 0: return localized("weather.clear")
+        case 1: return localized("weather.mainlyClear")
+        case 2: return localized("weather.partlyCloudy")
+        case 3: return localized("weather.overcast")
+        case 45, 48: return localized("weather.fog")
+        case 51, 53, 55, 56, 57: return localized("weather.drizzle")
+        case 61, 63, 66: return localized("weather.rain")
+        case 65, 67: return localized("weather.heavyRain")
+        case 71, 73, 75, 77: return localized("weather.snow")
+        case 80, 81: return localized("weather.showers")
+        case 82: return localized("weather.heavyShowers")
+        case 85, 86: return localized("weather.snowShowers")
+        case 95, 96, 99: return localized("weather.thunderstorm")
+        default: return localized("weather.cloudy")
         }
     }
 }

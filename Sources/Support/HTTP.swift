@@ -37,7 +37,7 @@ enum HTTP {
         task.resume()
         if done.wait(timeout: .now() + timeout + 5) == .timedOut {
             task.cancel()
-            return (0, nil, "逾時")
+            return (0, nil, localized("error.timeout"))
         }
         return (box.status, box.data, box.error)
     }

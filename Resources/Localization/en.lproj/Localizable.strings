@@ -1,0 +1,84 @@
+/* English, also used for languages that have no folder here. Every key must also be in zh-Hant.lproj/Localizable.strings.
+   %@ is text, %ld a whole number; %1$@ and so on let a language change their order. */
+
+/* Menu */
+"menu.weather" = "Weather";
+"menu.usage" = "%@ Usage";
+"menu.loading" = "Loading";
+"menu.fetching" = "Updating";
+"menu.noData" = "No data";
+"menu.currentLocation" = "Current location";
+"menu.weatherLine" = "%1$@ • %2$@ %3$@";
+"menu.error" = "⚠️ %@";
+"menu.weekly" = "Weekly";
+"menu.session" = "5 hours";
+"menu.percent" = "%1$@: %2$ld%%";
+"menu.weeklyNoData" = "Weekly: no data";
+"menu.resets" = "Resets %1$@ (in %2$@)";
+"menu.sources" = "Sources: %@";
+"menu.updated" = "Updated: %@";
+"menu.updateNow" = "Update now";
+"menu.openAtLogin" = "Open at Login";
+"menu.quit" = "Quit";
+"menu.turnOff" = "Turn off";
+"menu.turnOn" = "Turn on";
+
+/* Menu bar: the small word above the usage number, and the tooltips */
+"menubar.weekly" = "Weekly";
+"tooltip.usageLoading" = "%@: updating";
+"tooltip.usage" = "%1$@ weekly usage: %2$ld%%";
+"tooltip.usageResets" = ", resets %@";
+"tooltip.error" = "%1$@: %2$@";
+"tooltip.weatherLoading" = "Weather: updating";
+"tooltip.weather" = "%1$@ • %2$@ %3$@";
+"tooltip.weatherError" = "Weather: %@";
+
+/* Numbers, dates and durations */
+"format.percent" = "%ld%%";
+"format.temperature" = "%ld°C";
+"format.temperatureMissing" = "--°C";
+"format.listSeparator" = " • ";
+"format.resetTime" = "EEE M/d HH:mm";
+"duration.daysHours" = "%1$ldd %2$ldh";
+"duration.hoursMinutes" = "%1$ldh %2$ldm";
+"duration.minutes" = "%ld min";
+
+/* Weather (Open-Meteo's WMO weather codes) */
+"weather.clear" = "Clear";
+"weather.mainlyClear" = "Mainly clear";
+"weather.partlyCloudy" = "Partly cloudy";
+"weather.overcast" = "Overcast";
+"weather.fog" = "Fog";
+"weather.drizzle" = "Drizzle";
+"weather.rain" = "Rain";
+"weather.heavyRain" = "Heavy rain";
+"weather.snow" = "Snow";
+"weather.showers" = "Showers";
+"weather.heavyShowers" = "Heavy showers";
+"weather.snowShowers" = "Snow showers";
+"weather.thunderstorm" = "Thunderstorm";
+"weather.cloudy" = "Cloudy";
+
+/* Data sources */
+"source.codexLocalLogs" = "Codex CLI local logs";
+
+/* Errors */
+"error.unknown" = "unknown error";
+"error.badURL" = "Bad URL";
+"error.timeout" = "timed out";
+"error.codexNotInstalled" = "Can't find the Codex command (Is Codex CLI installed?)";
+"error.codexExited" = "Codex app-server stopped (code %ld)";
+"error.codexExitedDetail" = "Codex app-server stopped (code %1$ld): %2$@";
+"error.codexNoResponse" = "Codex app-server isn't responding";
+"error.codexInitializeFailed" = "Codex initialize failed: %@";
+"error.codexReported" = "Codex reported an error: %@";
+"error.codexUnreadable" = "Couldn't parse the Codex response";
+"error.codexNoWindows" = "Codex reported no usage data (maybe not signed in with a ChatGPT plan)";
+"error.claudeNoLogin" = "Can't find the Claude Code sign-in (sign in to Claude Code in Terminal first)";
+"error.claudeLoginExpired" = "The Claude Code sign-in has expired, please open Claude Code again";
+"error.claudeUnauthorized" = "The Claude sign-in is no longer valid (HTTP 401), please open Claude Code again";
+"error.claudeRateLimited" = "Too many Claude usage requests (HTTP 429), trying again later";
+"error.claudeFailed" = "Claude usage request failed: HTTP %1$ld %2$@";
+"error.claudeUnreadable" = "Couldn't parse the Claude usage response";
+"error.noLocation" = "Can't get the current location";
+"error.weatherFailed" = "Couldn't load the weather (HTTP %ld)";

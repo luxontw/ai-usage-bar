@@ -96,6 +96,16 @@ DistributedNotificationCenter 通知「立即更新」（按一下更新時間�
   登入過期時，會讓 Claude Code 自己更新登入（最多每 15 分鐘一次）；本程式不會自己換發或改動登入資料。
 - **天氣**：定位服務，或 IP 推估的大概位置（ipapi.co、ipwho.is），天氣資料來自 Open-Meteo。
 
+## 介面語言
+
+介面有繁體中文和英文，跟著系統的偏好語言：繁體中文（台灣、香港）顯示中文，其他語言顯示英文。
+日期格式和天氣的地名也用同一個語言。
+
+文字都在 `Resources/Localization/<語言>.lproj/Localizable.strings`，程式用 `localized("key")` 取用；
+定位權限的說明在同一個資料夾的 `InfoPlist.strings`。要加一個語言，就複製 `en.lproj`
+（例如成為 `ja.lproj`）再翻譯。編譯時 `make-bundle.sh` 會檢查每個語言都有程式用到的每一個 key，
+少了就停下來，並把語言檔放進三個 app。
+
 ## App 圖示
 
 App 圖示是 [Lucide](https://lucide.dev) 的 `gauge` 圖示（ISC License）放在黑色底上，
@@ -131,12 +141,12 @@ App 圖示是 [Lucide](https://lucide.dev) 的 `gauge` 圖示（ISC License）�
 GitHub Actions（`.github/workflows/build.yml`）在每次 push 和 pull request 都會編譯一次通用版
 （Apple 晶片＋Intel），編好的檔案在該次執行的 Artifacts 裡。要發布到 Releases：
 
-1. 把 `VERSION` 改成新版本號（例如 `1.2`），commit 並 push 到 main。
+1. 把 `VERSION` 改成新版本號（例如 `1.0.1`），commit 並 push 到 main。
 2. 打上相同的 tag 並 push：
 
    ```sh
-   git tag v1.2
-   git push origin v1.2
+   git tag v1.0.1
+   git push origin v1.0.1
    ```
 
 CI 會檢查 tag 和 `VERSION` 一致，然後建立 Release，附上 `AIUsageBar.dmg`、`AIUsageBar.zip`
@@ -155,6 +165,7 @@ scripts/
   package.sh                    給 Releases 用：通用版的 .dmg、.zip 和 SHA-256
   make-icon.swift               從 gauge.svg 產生 App 圖示
 Resources/AppIcon/              App 圖示：gauge.svg（Lucide）、授權條款、AppIcon.icns、AppIcon.png
+Resources/Localization/         介面文字：en.lproj、zh-Hant.lproj
 .github/
   workflows/build.yml           CI：編譯；push v* tag 時發布 Release
   release-notes.md              Release 說明的開頭（安裝步驟）
@@ -184,6 +195,7 @@ Sources/
     Paths.swift                 來源資料夾、~/Library/Application Support/AIUsageBar
     Log.swift                   紀錄檔
     HoverTip.swift              游標停在選單項目上時立即出現的提示（系統的要等 1.5 秒）
+    Localization.swift          依系統語言取用介面文字
     LockedData.swift            執行緒安全的位元組緩衝
     Shell.swift                 執行指令；取得登入 shell 的 PATH
     HTTP.swift                  背景執行緒用的同步 GET

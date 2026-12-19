@@ -85,7 +85,7 @@ write_plist() { # $1 = path, $2 = bundle id, $3 = name, $4 = display name, $5 = 
 <dict>
 $SOURCE_KEY
 	<key>CFBundleDevelopmentRegion</key>
-	<string>zh_TW</string>
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>$4</string>
 	<key>CFBundleExecutable</key>
@@ -119,23 +119,52 @@ PLIST
   plutil -lint -s "$1"
 }
 
-# Finder, Spotlight, System Settings and menu bar managers show the localized name when the
-# file name matches CFBundleDisplayName in Info.plist.
-write_display_name() { # $1 = app path, $2 = name
-  for LANGUAGE in en zh_TW; do
-    mkdir -p "$1/Contents/Resources/$LANGUAGE.lproj"
-    printf '"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' "$2" "$2" \
-      > "$1/Contents/Resources/$LANGUAGE.lproj/InfoPlist.strings"
+# The interface text: one folder per language in Resources/Localization (see Sources/Support/Localization.swift).
+LOCALIZATION="$ROOT/Resources/Localization"
+LANGUAGES=()
+for DIR in "$LOCALIZATION"/*.lproj; do
+  LANGUAGES+=("$(basename "$DIR" .lproj)")
+done
+# Every key the code asks for (always a literal: localized("...")) must be in every language.
+strings_keys() { plutil -convert xml1 -o - "$1" | sed -n 's:.*<key>\(.*\)</key>.*:\1:p' | LC_ALL=C sort -u; }
+USED_KEYS="$(grep -rhoE 'localized\("[^"]+"' "$ROOT/Sources" | sed -E 's/^localized\("//; s/"$//' | LC_ALL=C sort -u)"
+for LANGUAGE in "${LANGUAGES[@]}"; do
+  for FILE in "$LOCALIZATION/$LANGUAGE.lproj/"*.strings; do
+    plutil -lint -s "$FILE"
+  done
+  MISSING="$(LC_ALL=C comm -23 <(echo "$USED_KEYS") <(strings_keys "$LOCALIZATION/$LANGUAGE.lproj/Localizable.strings"))"
+  if [ -n "$MISSING" ]; then
+    echo "❌ missing in $LANGUAGE.lproj/Localizable.strings:" $MISSING >&2
+    exit 1
+  fi
+done
+echo "✅ text in ${LANGUAGES[*]} ($(echo "$USED_KEYS" | wc -l | tr -d ' ') keys)"
+
+# Each app gets every language's text, and its name for Finder, Spotlight, System Settings and menu bar
+# managers. They show that localized name when the file name matches CFBundleDisplayName in Info.plist.
+install_localization() { # $1 = app path, $2 = name, $3 = "main" for the main app's InfoPlist.strings too
+  for LANGUAGE in "${LANGUAGES[@]}"; do
+    DEST="$1/Contents/Resources/$LANGUAGE.lproj"
+    mkdir -p "$DEST"
+    cp "$LOCALIZATION/$LANGUAGE.lproj/Localizable.strings" "$DEST/Localizable.strings"
+    {
+      if [ "${3:-}" = main ] && [ -f "$LOCALIZATION/$LANGUAGE.lproj/InfoPlist.strings" ]; then
+        cat "$LOCALIZATION/$LANGUAGE.lproj/InfoPlist.strings"
+      fi
+      printf '"CFBundleDisplayName" = "%s";\n"CFBundleName" = "%s";\n' "$2" "$2"
+    } > "$DEST/InfoPlist.strings"
+    plutil -lint -s "$DEST/InfoPlist.strings"
   done
 }
 
+# English here; InfoPlist.strings has them in each language.
 LOCATION_KEYS='	<key>NSLocationUsageDescription</key>
-	<string>用你所在的位置在選單列顯示天氣。</string>
+	<string>Shows the weather where you are in the menu bar.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>用你所在的位置在選單列顯示天氣。</string>'
+	<string>Shows the weather where you are in the menu bar.</string>'
 
 write_plist "$OUT/Contents/Info.plist" "local.aiusagebar.app" "AIUsageBar" "AIUsageBar" "$LOCATION_KEYS"
-write_display_name "$OUT" "$DISPLAY_NAME"
+install_localization "$OUT" "$DISPLAY_NAME" main
 
 for ROLE in Codex Claude; do
   LOWER="$(echo "$ROLE" | tr '[:upper:]' '[:lower:]')"
@@ -144,7 +173,7 @@ for ROLE in Codex Claude; do
   cp "$WORK/AIUsageBar" "$HELPER/Contents/MacOS/AIUsageBar"
   cp "$ICON" "$HELPER/Contents/Resources/AppIcon.icns"
   write_plist "$HELPER/Contents/Info.plist" "local.aiusagebar.$LOWER" "AIUsageBar $ROLE" "AIUsageBar $ROLE" ""
-  write_display_name "$HELPER" "$DISPLAY_NAME $ROLE"
+  install_localization "$HELPER" "$DISPLAY_NAME $ROLE"
 done
 
 xattr -cr "$OUT" 2>/dev/null || true

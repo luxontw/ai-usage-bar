@@ -1,0 +1,3 @@
+/* Shown when macOS asks for location access (main app only). scripts/make-bundle.sh adds the app name. */
+"NSLocationUsageDescription" = "Shows the weather where you are in the menu bar.";
+"NSLocationWhenInUseUsageDescription" = "Shows the weather where you are in the menu bar.";
