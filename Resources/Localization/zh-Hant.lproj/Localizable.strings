@@ -14,6 +14,7 @@
 "menu.percent" = "%1$@：%2$ld%%";
 "menu.weeklyNoData" = "每週：無資料";
 "menu.resets" = "%1$@ 重設（還有 %2$@）";
+"menu.notStarted" = "尚未開始使用";
 "menu.sources" = "來源：%@";
 "menu.updated" = "更新時間：%@";
 "menu.updateNow" = "立即更新";

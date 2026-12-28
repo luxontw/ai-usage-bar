@@ -513,12 +513,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     /// The percentage used; when it resets appears as soon as the item is highlighted (see HoverTip).
+    /// A window that has not started yet (nothing used, no reset time) says so instead.
     private func addWindow(_ menu: NSMenu, label: String, _ window: UsageWindow) {
-        var resetText: String?
+        let percent = displayPercent(window)
+        var hoverText: String?
         if let resetsAt = window.resetsAt, resetsAt > Date() {
-            resetText = localized("menu.resets", resetFormatter.string(from: resetsAt), relativeDescription(resetsAt))
+            hoverText = localized("menu.resets", resetFormatter.string(from: resetsAt), relativeDescription(resetsAt))
+        } else if percent == 0 {
+            hoverText = localized("menu.notStarted")
         }
-        addInfo(menu, localized("menu.percent", label, displayPercent(window)), hoverText: resetText)
+        addInfo(menu, localized("menu.percent", label, percent), hoverText: hoverText)
     }
 
     @discardableResult

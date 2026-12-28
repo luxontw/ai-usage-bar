@@ -15,6 +15,7 @@
 "menu.percent" = "%1$@: %2$ld%%";
 "menu.weeklyNoData" = "Weekly: no data";
 "menu.resets" = "Resets %1$@ (in %2$@)";
+"menu.notStarted" = "Not used yet";
 "menu.sources" = "Sources: %@";
 "menu.updated" = "Updated: %@";
 "menu.updateNow" = "Update now";
