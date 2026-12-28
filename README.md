@@ -2,6 +2,10 @@
 
 English | [Chinese](README.zh-TW.md)
 
+<p align="center">
+  <img src="Resources/Screenshots/screenshot.png" alt="AI Usage Bar in the menu bar, with its menu open" width="560">
+</p>
+
 ## Download and install
 
 > [!NOTE]

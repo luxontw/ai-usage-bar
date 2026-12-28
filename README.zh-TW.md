@@ -2,6 +2,10 @@
 
 [English](README.md) | Chinese
 
+<p align="center">
+  <img src="Resources/Screenshots/screenshot.zh-TW.png" alt="選單列上的 AI Usage Bar 與展開的選單" width="560">
+</p>
+
 ## 下載安裝
 
 > [!NOTE]
